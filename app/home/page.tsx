@@ -47,6 +47,7 @@ import { SkeletonList } from "@/components/Skeleton";
 import WelcomeVideoLockCard from "@/components/WelcomeVideoLockCard";
 import WhosActive from "@/components/WhosActive";
 import ActivityReminderCard from "@/components/ActivityReminderCard";
+import BetaHome from "@/components/beta/BetaHome";
 import { useAuth } from "@/components/AuthGate";
 import { minSessionFor } from "@/lib/onboarding-gate";
 import { supabase } from "@/lib/supabaseClient";
@@ -239,8 +240,16 @@ function HeroCard({
 }
 
 export default function HomePage() {
-  const { user, unlockedThrough, coreRunStatus, unreadNotificationCount, themeColor, welcomeVideoWatchedAt, refreshProfile } =
-    useAuth();
+  const {
+    user,
+    unlockedThrough,
+    coreRunStatus,
+    unreadNotificationCount,
+    themeColor,
+    welcomeVideoWatchedAt,
+    refreshProfile,
+    isBetaHomepage,
+  } = useAuth();
   // Local so watching it hides the card immediately instead of waiting
   // on refreshProfile's round trip - refreshProfile is still called (see
   // onWatched below) so the AuthGate-level value (and everything else
@@ -294,6 +303,16 @@ export default function HomePage() {
       cancelled = true;
     };
   }, [user.id, showPipeline]);
+
+  // Private beta: redesigned homepage (Adam-only). Everything below this
+  // point is the ENTIRE original homepage, completely unchanged - see
+  // components/beta/BetaHome.tsx for the new one. Reverting the beta is
+  // as simple as this one early return never firing again (flip
+  // feature_flags.beta_homepage_v2 back to false, or delete these three
+  // lines - either one, nothing else here needs to change).
+  if (isBetaHomepage) {
+    return <BetaHome />;
+  }
 
   return (
     <>

@@ -42,6 +42,64 @@ export function isGeminiGroupOwner(email: string | null | undefined): boolean {
   return normalized === GEMINI_GROUP_OWNER_EMAIL;
 }
 
+// ============================================================
+// Private beta: redesigned homepage (Adam-only)
+//
+// Deliberately narrower than isPrimaryUser() (which also covers Alex and
+// Laura) - this is Adam's own personal product beta, not an admin
+// feature. Must match is_beta_user() in supabase/schema.sql. Even when
+// this returns true, app/home/page.tsx and BottomNav still also check
+// the beta_homepage_v2 row in `feature_flags` before switching anyone
+// over - this check alone is never enough to turn the beta on, only to
+// say who it's ever allowed to turn on for.
+// ============================================================
+const BETA_HOMEPAGE_EMAIL = "adamangle@icloud.com";
+
+export function isBetaUser(email: string | null | undefined): boolean {
+  const normalized = (email ?? "").trim().toLowerCase();
+  return normalized === BETA_HOMEPAGE_EMAIL;
+}
+
+export type BusinessKey =
+  | "amway"
+  | "sovernt_bio"
+  | "life_insurance"
+  | "vital_health"
+  | "peptide_co"
+  | "trading_education"
+  | "local_advertising"
+  | "ai_automation"
+  | "digital_marketing"
+  | "freelancing";
+
+export type BusinessDefinition = {
+  key: BusinessKey;
+  label: string;
+  accent: string;
+  // Only Amway has real functionality behind it today (Pipeline Tracker,
+  // Candidate Roadmap, PV, Ditto, Core 300, sponsorship structure) -
+  // every other card's /business/[key] page renders a coming-soon state
+  // instead of pretending there's a dashboard there yet.
+  builtOut: boolean;
+};
+
+// Icon keys only (not LucideIcon references) so this stays a plain,
+// JSON-serializable data file - components importing this map their own
+// icon per key from lucide-react instead of this module importing the
+// whole icon library.
+export const BUSINESS_CATALOG: BusinessDefinition[] = [
+  { key: "amway", label: "Amway", accent: "#f59e0b", builtOut: true },
+  { key: "sovernt_bio", label: "Sovernt Bio", accent: "#10b981", builtOut: false },
+  { key: "life_insurance", label: "Life Insurance", accent: "#38bdf8", builtOut: false },
+  { key: "vital_health", label: "Vital Health", accent: "#2dd4bf", builtOut: false },
+  { key: "peptide_co", label: "Peptide Company", accent: "#a78bfa", builtOut: false },
+  { key: "trading_education", label: "Trading Education", accent: "#22d3ee", builtOut: false },
+  { key: "local_advertising", label: "Local Advertising", accent: "#fb923c", builtOut: false },
+  { key: "ai_automation", label: "AI and Automation", accent: "#818cf8", builtOut: false },
+  { key: "digital_marketing", label: "Digital Marketing", accent: "#f472b6", builtOut: false },
+  { key: "freelancing", label: "Freelancing", accent: "#84cc16", builtOut: false },
+];
+
 export function isBadgeExcluded(email: string | null | undefined): boolean {
   const normalized = (email ?? "").trim().toLowerCase();
   return BADGE_EXCLUDED_EMAILS.some((e) => e.toLowerCase() === normalized);

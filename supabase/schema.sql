@@ -8890,3 +8890,117 @@ set
   image_urls = array['/success-stories/dominic-potential-earnings-2024-11.jpg'],
   image_caption = '20,000 monthly PV at 24 years old'
 where author_name = 'Dominic';
+
+-- ============================================================
+-- Private beta: redesigned homepage (Adam-only)
+--
+-- Scoped to exactly one account (adamangle@icloud.com) - deliberately
+-- narrower than is_app_admin()/isPrimaryUser() above, which also cover
+-- Alex and Laura. This is Adam's own personal product beta, not an
+-- admin feature, so it gets its own identity check rather than reusing
+-- theirs. Mirrors is_app_admin()'s exact shape: a verified-identity SQL
+-- function plus a matching client-side check in lib/constants.ts
+-- (isBetaUser), kept in sync the same way PRIMARY_EMAILS already is.
+--
+-- feature_flags is a kill switch on top of that identity check - two
+-- independent gates, either one off and the beta homepage falls back to
+-- the original app. It starts disabled (false) on purpose; nothing in
+-- this migration turns the beta on by itself, and only Adam's own
+-- account can ever read or flip this row (see the policies below).
+-- ============================================================
+create or replace function public.is_beta_user()
+returns boolean
+language sql
+stable
+as $$
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'adamangle@icloud.com';
+$$;
+
+create table if not exists feature_flags (
+  key text primary key,
+  enabled boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+insert into feature_flags (key, enabled)
+select 'beta_homepage_v2', false
+where not exists (select 1 from feature_flags where key = 'beta_homepage_v2');
+
+alter table feature_flags enable row level security;
+
+drop policy if exists "beta_user_select" on feature_flags;
+create policy "beta_user_select" on feature_flags for select using (public.is_beta_user());
+
+drop policy if exists "beta_user_update" on feature_flags;
+create policy "beta_user_update" on feature_flags for update using (public.is_beta_user()) with check (public.is_beta_user());
+
+-- ============================================================
+-- My Businesses: which business "modules" a member has added to their
+-- homepage, and in what order. Deliberately an ordinary per-user table
+-- (not gated to is_beta_user()) even though only the beta homepage
+-- writes to it today - Phase 4 plans this opening up to every member,
+-- and building it as a normal user-owned table now means no migration
+-- is needed later, just a new UI entry point. Removing a business here
+-- only ever deletes this one preference row - it never touches
+-- candidates/pipeline_periods/contacts/etc, so "remove from homepage"
+-- can never lose underlying business data.
+-- ============================================================
+create table if not exists user_businesses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  business_key text not null,
+  display_order int not null default 0,
+  is_primary boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (user_id, business_key)
+);
+
+alter table user_businesses enable row level security;
+
+drop policy if exists "select_own_or_admin" on user_businesses;
+create policy "select_own_or_admin" on user_businesses for select using (user_id = auth.uid() or public.is_app_admin());
+
+drop policy if exists "insert_own" on user_businesses;
+create policy "insert_own" on user_businesses for insert with check (user_id = auth.uid());
+
+drop policy if exists "update_own" on user_businesses;
+create policy "update_own" on user_businesses for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "delete_own" on user_businesses;
+create policy "delete_own" on user_businesses for delete using (user_id = auth.uid());
+
+-- ============================================================
+-- Personal financial dashboard: deliberately the strictest RLS in this
+-- file - owner-only, no is_app_admin()/is_upline_of() override at all,
+-- unlike every other per-user business table above. Per the spec this
+-- was built for: never shared with uplines, team members, or other
+-- mentors automatically. Keep it that way even if this table is ever
+-- reused outside the beta. One row per calendar month - revenue/
+-- expenses/goal are entered as whole-month totals, not tied to PV or
+-- any single business, so converting PV into dollars never happens
+-- here automatically.
+-- ============================================================
+create table if not exists user_financials (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  month date not null,
+  revenue numeric not null default 0,
+  expenses numeric not null default 0,
+  income_goal numeric not null default 0,
+  profitable_streams int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, month)
+);
+
+alter table user_financials enable row level security;
+
+drop policy if exists "select_own" on user_financials;
+create policy "select_own" on user_financials for select using (user_id = auth.uid());
+
+drop policy if exists "insert_own" on user_financials;
+create policy "insert_own" on user_financials for insert with check (user_id = auth.uid());
+
+drop policy if exists "update_own" on user_financials;
+create policy "update_own" on user_financials for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "delete_own" on user_financials;
+create policy "delete_own" on user_financials for delete using (user_id = auth.uid());

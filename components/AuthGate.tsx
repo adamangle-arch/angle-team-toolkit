@@ -15,7 +15,7 @@ import FestiveBackdrop from "./FestiveBackdrop";
 import WelcomeVideoOverlay from "./WelcomeVideoOverlay";
 import RatingJobsProvider from "./RatingJobsProvider";
 import PullToRefresh from "./PullToRefresh";
-import { ONBOARDING_SESSIONS, isPrimaryUser, type ThemeColor } from "@/lib/constants";
+import { ONBOARDING_SESSIONS, isPrimaryUser, isBetaUser, type ThemeColor } from "@/lib/constants";
 import { applyTheme, applyColorMode } from "@/lib/applyTheme";
 import { getToday } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
@@ -47,6 +47,11 @@ type AuthContextValue = {
   // first fetch resolves (renders no dot in the meantime).
   coreRunStatus: "done" | "off_day" | "at_risk" | "pending" | null;
   refreshCoreRunStatus: () => void;
+  // Private beta redesigned homepage - true only once BOTH isBetaUser()
+  // and the beta_homepage_v2 feature_flags row agree (see
+  // supabase/schema.sql). False for every other account, always, with
+  // no client-side way to flip it - this is read-only here on purpose.
+  isBetaHomepage: boolean;
   // Same value that drives the data-theme attribute below, exposed so
   // components that need to vary more than CSS custom properties can
   // give them (e.g. Home's grid tiles picking a themed palette/icon for
@@ -113,6 +118,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [activeUserIds, setActiveUserIds] = useState<string[]>([]);
   const [coreRunStatus, setCoreRunStatus] = useState<AuthContextValue["coreRunStatus"]>(null);
+  const [isBetaHomepage, setIsBetaHomepage] = useState(false);
   // Tapping "Skip for now" on the welcome video doesn't change anything
   // on the profile (welcome_video_watched_at stays null, on purpose, so
   // it auto-plays again next app open) - without this, needsWelcomeVideo
@@ -303,6 +309,35 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     refreshCoreRunStatus();
   }, [fullyAuthed]);
 
+  // Only ever queries feature_flags for the one account the beta could
+  // possibly apply to - skipping the request entirely for everyone else
+  // rather than relying only on RLS to say no, per "avoid unnecessary API
+  // calls". RLS (is_beta_user()) still backs this up either way: even a
+  // tampered client never gets a true back for any other account.
+  /* eslint-disable react-hooks/set-state-in-effect -- reacting to
+     fullyAuthed/user?.email changing by re-querying an external system
+     (feature_flags) and setting state from the result, including the
+     synchronous "not this account, don't even ask" branch - the same
+     subscribe-and-sync shape components/CallRatingPanel.tsx disables
+     this rule for. */
+  useEffect(() => {
+    if (!fullyAuthed || !isBetaUser(user?.email)) {
+      setIsBetaHomepage(false);
+      return;
+    }
+    supabase
+      .from("feature_flags")
+      .select("enabled")
+      .eq("key", "beta_homepage_v2")
+      .maybeSingle()
+      .then(({ data, error }) => {
+        // Unavailable (error, missing row, RLS surprise) always falls
+        // back to the original app - never fails open.
+        setIsBetaHomepage(!error && Boolean(data?.enabled));
+      });
+  }, [fullyAuthed, user?.email]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   // Live badge updates via Supabase Realtime - without this, a push
   // notification that arrives while the app is already open doesn't
   // touch the nav badge until the next full app open (the effect above
@@ -481,6 +516,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         refreshUnreadCount,
         coreRunStatus,
         refreshCoreRunStatus,
+        isBetaHomepage,
         themeColor: profile.theme_color || "amber",
         welcomeVideoWatchedAt: profile.welcome_video_watched_at,
         refreshProfile: () => loadProfile(user.id),

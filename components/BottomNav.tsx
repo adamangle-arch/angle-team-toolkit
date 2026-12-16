@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home as HomeIcon, Diamond, Calendar as CalendarIcon, type LucideIcon } from "lucide-react";
+import {
+  Home as HomeIcon,
+  Diamond,
+  Calendar as CalendarIcon,
+  GraduationCap,
+  Briefcase,
+  Users as UsersIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "./AuthGate";
 import { minSessionFor } from "@/lib/onboarding-gate";
 
@@ -19,6 +27,20 @@ import { minSessionFor } from "@/lib/onboarding-gate";
 const NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/home", label: "Home", icon: HomeIcon },
   { href: "/dashboard", label: "Today", icon: Diamond },
+  { href: "/calendar", label: "Calendar", icon: CalendarIcon },
+];
+
+// Private beta only (see useAuth().isBetaHomepage) - the Phase 3 nav from
+// the multi-business platform spec. "Team" links to /community rather
+// than the existing /team page on purpose: /team is the pre-existing
+// admin Members/Teams breakdown (a different, narrower thing) and stays
+// exactly as it is for every account; /community is a new hub page so
+// the two never collide.
+const BETA_NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/home", label: "Home", icon: HomeIcon },
+  { href: "/academy", label: "Academy", icon: GraduationCap },
+  { href: "/business", label: "Business", icon: Briefcase },
+  { href: "/community", label: "Team", icon: UsersIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
 ];
 
@@ -48,6 +70,26 @@ const HOME_HUB_ROUTES = [
   "/team-story",
 ];
 
+// Beta-only equivalent of HOME_HUB_ROUTES above, split across the four
+// non-Home beta tabs instead of all living under Home. A first pass at
+// bucketing, not a final information architecture - see the Academy/
+// Business/Community hub pages themselves for the full routing.
+const BETA_ACADEMY_HUB_ROUTES = ["/onboarding", "/library", "/games", "/academy"];
+const BETA_BUSINESS_HUB_ROUTES = ["/pipeline", "/contacts", "/volume", "/budget", "/goals", "/business"];
+const BETA_COMMUNITY_HUB_ROUTES = [
+  "/team",
+  "/leaderboard",
+  "/stories",
+  "/team-story",
+  "/badges",
+  "/our-team",
+  "/notifications",
+  "/ideas",
+  "/community",
+];
+const BETA_CALENDAR_HUB_ROUTES = ["/calendar", "/events"];
+const BETA_HOME_HUB_ROUTES = ["/streak", "/assistant", "/insights"];
+
 // Core Run's little status dot - done (green)/at-risk (red, pulses)/
 // off-day (blue) are worth a glance from anywhere in the app; the
 // ordinary "haven't logged today yet, still plenty of time" state isn't,
@@ -60,11 +102,23 @@ const CORE_RUN_DOT_STYLE: Record<string, string> = {
   at_risk: "bg-red-500 animate-pulse",
 };
 
+// Beta-only: which hub routes count as "still on this tab" for each beta
+// nav item, same idea as homeHubActive below but one bucket per tab
+// instead of everything funneling into Home.
+const BETA_HUB_ROUTES_BY_HREF: Record<string, string[]> = {
+  "/home": BETA_HOME_HUB_ROUTES,
+  "/academy": BETA_ACADEMY_HUB_ROUTES,
+  "/business": BETA_BUSINESS_HUB_ROUTES,
+  "/community": BETA_COMMUNITY_HUB_ROUTES,
+  "/calendar": BETA_CALENDAR_HUB_ROUTES,
+};
+
 export default function BottomNav() {
   const pathname = usePathname();
-  const { unlockedThrough, unreadNotificationCount, coreRunStatus } = useAuth();
+  const { unlockedThrough, unreadNotificationCount, coreRunStatus, isBetaHomepage } = useAuth();
   const homeHubActive = HOME_HUB_ROUTES.some((r) => pathname?.startsWith(r));
-  const visibleItems = NAV_ITEMS.filter((item) => unlockedThrough >= minSessionFor(item.href));
+  const navItems = isBetaHomepage ? BETA_NAV_ITEMS : NAV_ITEMS;
+  const visibleItems = navItems.filter((item) => unlockedThrough >= minSessionFor(item.href));
   const coreRunDotClass = coreRunStatus ? CORE_RUN_DOT_STYLE[coreRunStatus] : undefined;
 
   return (
@@ -82,8 +136,10 @@ export default function BottomNav() {
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.375rem)" }}
       >
         {visibleItems.map((item) => {
-          const active =
-            Boolean(pathname?.startsWith(item.href)) || (item.href === "/home" && homeHubActive);
+          const active = isBetaHomepage
+            ? Boolean(pathname?.startsWith(item.href)) ||
+              (BETA_HUB_ROUTES_BY_HREF[item.href] ?? []).some((r) => pathname?.startsWith(r))
+            : Boolean(pathname?.startsWith(item.href)) || (item.href === "/home" && homeHubActive);
           return (
             <Link
               key={item.href}
