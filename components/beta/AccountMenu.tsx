@@ -28,13 +28,13 @@ export default function AccountMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Account menu"
         aria-expanded={open}
-        className="block h-9 w-9 shrink-0 overflow-hidden rounded-full ring-2 ring-amber transition active:scale-95"
+        className="block h-9 w-9 shrink-0 overflow-hidden rounded-full ring-2 ring-champagne transition active:scale-95"
       >
         {photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl} alt="" className="h-full w-full object-cover" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-navy text-xs font-bold text-white">
+          <div className="flex h-full w-full items-center justify-center bg-beta-elevated text-xs font-bold text-beta-text">
             {(firstName ?? "?").slice(0, 1).toUpperCase()}
           </div>
         )}
@@ -43,15 +43,15 @@ export default function AccountMenu() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-11 z-50 w-52 space-y-0.5 rounded-2xl border border-white/10 bg-navy-lighter p-1.5 shadow-xl">
+          <div className="beta-card-elevated absolute right-0 top-11 z-50 w-52 space-y-0.5 !p-1.5 shadow-xl">
             {MENU_LINKS.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-white transition active:bg-white/5"
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-beta-text transition active:bg-white/5"
               >
-                <item.icon className="h-4 w-4 shrink-0 text-amber-light" aria-hidden />
+                <item.icon className="h-4 w-4 shrink-0 text-champagne" aria-hidden />
                 {item.label}
               </Link>
             ))}

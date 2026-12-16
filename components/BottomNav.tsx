@@ -145,15 +145,17 @@ export default function BottomNav() {
               key={item.href}
               href={item.href}
               className={`flex min-w-[60px] flex-1 flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-medium transition-all duration-150 ${
-                active ? "text-amber-light" : "text-slate-400"
+                active ? (isBetaHomepage ? "text-champagne" : "text-amber-light") : "text-slate-400"
               }`}
               style={
                 active
                   ? isBetaHomepage
-                    ? // Flatter than the glow below, matching the redesign
-                      // mockups - a plain gold tint behind the active tab,
-                      // no drop shadow.
-                      { background: "rgba(245,158,11,0.12)" }
+                    // Fixed champagne gold regardless of the account's own
+                    // theme choice - brand-consistent, like CompassMark -
+                    // flatter than the glow below, matching the redesign
+                    // mockups: a plain gold tint behind the active tab, no
+                    // drop shadow.
+                    ? { background: "rgb(230 190 101 / 0.14)" }
                     : { background: "rgba(245,158,11,0.14)", boxShadow: "0 0 16px -2px rgba(245,158,11,0.4)" }
                   : undefined
               }

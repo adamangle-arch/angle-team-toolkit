@@ -31,14 +31,14 @@ export default function CompassMark({
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="200" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f6e2a8" />
-          <stop offset="0.55" stopColor="#d4af37" />
-          <stop offset="1" stopColor="#9a6b12" />
+          <stop offset="0" stopColor="#f2d696" />
+          <stop offset="0.5" stopColor="#e6be65" />
+          <stop offset="1" stopColor="#a3812f" />
         </linearGradient>
         {variant === "tile" && (
           <linearGradient id={bgId} x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#0d1426" />
-            <stop offset="1" stopColor="#080f1f" />
+            <stop offset="0" stopColor="#141e30" />
+            <stop offset="1" stopColor="#080d19" />
           </linearGradient>
         )}
       </defs>

@@ -30,6 +30,26 @@
   --color-amber-light: #fbbf24;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Angle Team's private-beta brand palette (adamangle@icloud.com only) -
+     fixed, NOT themeable like --color-amber* above. The beta's own
+     surfaces/accents should look the same regardless of which colorway
+     the account has personally picked on My Profile (that preference
+     still governs the rest of the app, untouched), so these never get
+     a :root[data-theme="..."] override the way --color-amber does. Used
+     by the .beta-* component classes below and directly as bg-/text-/
+     border- utilities (bg-champagne, text-beta-text-muted, etc.) in
+     components/beta/*.tsx and the beta branches of PageHeader.tsx. */
+  --color-champagne: #e6be65;
+  --color-champagne-dark: #a3812f;
+  --color-champagne-light: #f2d696;
+  --color-beta-bg: #080d19;
+  --color-beta-card: #141e30;
+  --color-beta-elevated: #1c2940;
+  --color-beta-text: #f8fafc;
+  --color-beta-text-muted: #a3b1c6;
+  --color-beta-success: #34d399;
+  --color-beta-error: #f87171;
 }
 
 /* Plain custom properties (not inside @theme) holding some of the
@@ -54,6 +74,9 @@
   --navy-rgb: 10 15 30;
   --surface-rgb: 255 255 255;
   --body-text: #e2e8f0;
+  /* Fixed, matches --color-champagne above - never overridden per
+     data-theme/data-mode, same as --color-champagne itself. */
+  --champagne-rgb: 230 190 101;
 }
 
 /* App-wide colorways, picked on My Profile (profiles.theme_color) and
@@ -583,6 +606,37 @@ body {
       var(--color-amber-dark)
     );
   }
+
+  /* Private-beta-only card system (adamangle@icloud.com). Deliberately
+     separate from .card above rather than a variant of it - .card is
+     used by every non-beta page in the app and must stay exactly as it
+     is. These are borderless by default ("reduce unnecessary card
+     borders and repetitive containers") and use the fixed beta palette
+     above instead of the themeable --color-navy-lighter/--color-amber
+     .card relies on, so a beta surface never silently changes color
+     just because the account's own My Profile theme picker does. */
+  .beta-card {
+    @apply relative rounded-[20px] p-4;
+    background: var(--color-beta-card);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 14px 30px -20px rgba(0, 0, 0, 0.8);
+  }
+
+  .beta-card-elevated {
+    @apply relative rounded-[20px] p-4;
+    background: linear-gradient(165deg, var(--color-beta-elevated), var(--color-beta-card));
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 16px 34px -18px rgba(0, 0, 0, 0.85);
+  }
+
+  .beta-section-title {
+    @apply text-[13px] font-bold uppercase tracking-wider;
+    color: var(--color-champagne);
+  }
+
+  .beta-pill {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium;
+    background: rgb(var(--champagne-rgb) / 0.12);
+    color: var(--color-champagne-light);
+  }
 }
 
 @layer utilities {
@@ -754,6 +808,60 @@ body {
      anyone who has asked the OS to reduce motion. */
   @media (prefers-reduced-motion: reduce) {
     .animate-pulse {
+      animation: none;
+    }
+  }
+
+  /* The private beta's "Core Run complete" flourish (components/beta/
+     BetaHome.tsx) - a brief, subtle overlay when today's 4th item is
+     checked off for real (never shown on page load, only on the actual
+     incomplete-to-complete transition). Two pieces so the backdrop and
+     the icon/text can fade on slightly different curves. */
+  @keyframes core-run-celebrate-fade {
+    0% {
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes core-run-celebrate-pop {
+    0% {
+      transform: scale(0.85);
+      opacity: 0;
+    }
+    20% {
+      transform: scale(1.05);
+      opacity: 1;
+    }
+    35% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    80% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 0;
+    }
+  }
+  .animate-core-run-celebrate-fade {
+    animation: core-run-celebrate-fade 1.8s ease both;
+  }
+  .animate-core-run-celebrate-pop {
+    animation: core-run-celebrate-pop 1.8s ease both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-core-run-celebrate-fade,
+    .animate-core-run-celebrate-pop {
       animation: none;
     }
   }

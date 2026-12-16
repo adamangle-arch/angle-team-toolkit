@@ -18,17 +18,17 @@ export default function BetaWelcomeOverlay({ onDismiss }: { onDismiss: () => voi
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-navy"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-beta-bg"
       onClick={onDismiss}
       role="button"
       aria-label="Continue"
     >
       <div className="animate-compass-settle">
-        <CompassMark size={88} />
+        <CompassMark size={132} />
       </div>
       <div className="space-y-1.5 text-center">
-        <p className="text-2xl font-extrabold text-white">Angle Team</p>
-        <p className="text-sm font-medium text-amber-light">Find Your Direction</p>
+        <p className="text-2xl font-semibold tracking-[0.06em] text-beta-text">Angle Team</p>
+        <p className="text-sm font-medium text-champagne">Find Your Direction</p>
       </div>
     </div>
   );

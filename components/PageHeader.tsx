@@ -20,8 +20,10 @@ function BetaPageHeader({ title }: { title: React.ReactNode }) {
     <header className="app-header space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <CompassMark size={26} />
-          <span className="truncate text-sm font-bold text-white">Angle Team</span>
+          <CompassMark size={40} />
+          <span className="truncate text-[15px] font-semibold tracking-[0.04em] text-beta-text">
+            Angle Team
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/search" aria-label="Search" className="btn-icon !h-9 !w-9">

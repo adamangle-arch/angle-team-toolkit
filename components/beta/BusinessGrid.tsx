@@ -89,7 +89,7 @@ export default function BusinessGrid({
   }, [ownerId]);
 
   if (rows === null) {
-    return <div className="card h-24 animate-pulse" />;
+    return <div className="beta-card h-24 animate-pulse" />;
   }
 
   const visible = typeof limit === "number" ? rows.slice(0, limit) : rows;
@@ -97,7 +97,7 @@ export default function BusinessGrid({
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <p className="section-title flex items-center gap-1.5">
+        <p className="beta-section-title flex items-center gap-1.5">
           <Briefcase className="h-4 w-4" aria-hidden />
           My Businesses
         </p>
@@ -110,7 +110,7 @@ export default function BusinessGrid({
       </div>
 
       {visible.length === 0 ? (
-        <Link href="/business" className="card block text-center text-sm text-slate-400">
+        <Link href="/business" className="beta-card block text-center text-sm text-beta-text-muted">
           No businesses added yet — tap to add one.
         </Link>
       ) : (
@@ -123,8 +123,7 @@ export default function BusinessGrid({
               <Link
                 key={row.id}
                 href={`/business/${def.key}`}
-                className="card flex flex-col gap-2 !p-3 transition active:scale-[0.98]"
-                style={{ borderColor: `${def.accent}33` }}
+                className="beta-card flex flex-col gap-2 !p-3 transition active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -133,10 +132,10 @@ export default function BusinessGrid({
                   >
                     <Icon className="h-4.5 w-4.5" aria-hidden />
                   </span>
-                  {row.is_primary && <Star className="h-3.5 w-3.5 shrink-0 text-amber" fill="currentColor" aria-hidden />}
+                  {row.is_primary && <Star className="h-3.5 w-3.5 shrink-0 text-champagne" fill="currentColor" aria-hidden />}
                 </div>
                 <div>
-                  <p className="truncate text-sm font-semibold text-white">{def.label}</p>
+                  <p className="truncate text-sm font-semibold text-beta-text">{def.label}</p>
                   <p className="truncate text-[11px]" style={{ color: def.builtOut ? def.accent : undefined }}>
                     {def.key === "amway" && activeCandidateCount !== null
                       ? `${activeCandidateCount} active candidate${activeCandidateCount === 1 ? "" : "s"}`
@@ -148,27 +147,28 @@ export default function BusinessGrid({
               </Link>
             );
           })}
-          {visible.length === 1 && (
-            <button
-              type="button"
-              onClick={() => setManaging(true)}
-              className="card flex flex-col items-center justify-center gap-1.5 !p-3 text-center transition active:scale-[0.98]"
-              style={{ borderStyle: "dashed" }}
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber/15 text-amber-light">
-                <Plus className="h-4.5 w-4.5" aria-hidden />
-              </span>
-              <p className="text-xs font-semibold text-amber-light">Add a Business</p>
-            </button>
-          )}
         </div>
       )}
 
-      {typeof limit === "number" && rows.length > limit && (
-        <Link href="/business" className="block text-center text-xs font-medium text-amber-light">
-          View all {rows.length} businesses →
-        </Link>
-      )}
+      <div className="flex items-center justify-between">
+        {visible.length === 1 ? (
+          <button
+            type="button"
+            onClick={() => setManaging(true)}
+            className="flex items-center gap-1.5 text-xs font-medium text-champagne"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            Add a Business
+          </button>
+        ) : (
+          <span />
+        )}
+        {typeof limit === "number" && rows.length > limit && (
+          <Link href="/business" className="text-xs font-medium text-champagne">
+            View all {rows.length} businesses →
+          </Link>
+        )}
+      </div>
 
       {managing && (
         <ManageBusinessesSheet
@@ -242,11 +242,11 @@ function ManageBusinessesSheet({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-navy-lighter p-4"
+        className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-[20px] bg-beta-elevated p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <p className="section-title">Manage Businesses</p>
+          <p className="beta-section-title">Manage Businesses</p>
           <button className="btn-icon !h-7 !w-7 text-sm" onClick={onClose} aria-label="Close">
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>
@@ -257,9 +257,9 @@ function ManageBusinessesSheet({
             const def = BUSINESS_CATALOG.find((b) => b.key === row.business_key);
             if (!def) return null;
             return (
-              <div key={row.id} className="flex items-center gap-2 rounded-lg bg-navy px-2.5 py-2">
+              <div key={row.id} className="flex items-center gap-2 rounded-lg bg-beta-card px-2.5 py-2">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: def.accent }} />
-                <span className="flex-1 truncate text-sm text-white">{def.label}</span>
+                <span className="flex-1 truncate text-sm text-beta-text">{def.label}</span>
                 <button
                   className="btn-icon !h-7 !w-7 text-xs"
                   onClick={() => move(i, -1)}
@@ -277,7 +277,7 @@ function ManageBusinessesSheet({
                   <ChevronDown className="h-3.5 w-3.5" aria-hidden />
                 </button>
                 <button
-                  className={`btn-icon !h-7 !w-7 text-xs ${row.is_primary ? "text-amber" : ""}`}
+                  className={`btn-icon !h-7 !w-7 text-xs ${row.is_primary ? "text-champagne" : ""}`}
                   onClick={() => setPrimary(row)}
                   disabled={saving === row.id}
                   aria-label={row.is_primary ? `${def.label} is your primary business` : `Make ${def.label} primary`}
@@ -297,20 +297,20 @@ function ManageBusinessesSheet({
           })}
         </div>
 
-        <p className="section-title pt-1">Add a Business</p>
+        <p className="beta-section-title pt-1">Add a Business</p>
         <div className="grid grid-cols-2 gap-1.5">
           {BUSINESS_CATALOG.filter((b) => !selectedKeys.has(b.key)).map((b) => {
             const Icon = BUSINESS_ICONS[b.key];
             return (
               <button
                 key={b.key}
-                className="flex items-center gap-1.5 rounded-lg bg-navy px-2.5 py-2 text-left text-xs font-medium text-white disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg bg-beta-card px-2.5 py-2 text-left text-xs font-medium text-beta-text disabled:opacity-50"
                 onClick={() => addBusiness(b.key)}
                 disabled={saving === b.key}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: b.accent }} aria-hidden />
                 <span className="truncate">{b.label}</span>
-                <Plus className="ml-auto h-3 w-3 shrink-0 text-slate-500" aria-hidden />
+                <Plus className="ml-auto h-3 w-3 shrink-0 text-beta-text-muted" aria-hidden />
               </button>
             );
           })}
