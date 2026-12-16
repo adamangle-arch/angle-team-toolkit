@@ -341,7 +341,7 @@ export default function MyProfilePage() {
               </div>
             </div>
 
-            <div className="card space-y-2">
+            <div id="app-color" className="card space-y-2 scroll-mt-20">
               <p className="section-title flex items-center gap-1.5">
                 <Palette className="h-4 w-4" aria-hidden />
                 App Color

@@ -3,16 +3,6 @@
 import { use } from "react";
 import Link from "next/link";
 import {
-  Briefcase,
-  FlaskConical,
-  ShieldCheck,
-  HeartPulse,
-  Syringe,
-  TrendingUp,
-  Megaphone,
-  Bot,
-  Rocket,
-  Laptop,
   GitBranch,
   Contact,
   BarChart3,
@@ -27,20 +17,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
-import { BUSINESS_CATALOG, type BusinessKey } from "@/lib/constants";
-
-const BUSINESS_ICONS: Record<BusinessKey, LucideIcon> = {
-  amway: Briefcase,
-  sovernt_bio: FlaskConical,
-  life_insurance: ShieldCheck,
-  vital_health: HeartPulse,
-  peptide_co: Syringe,
-  trading_education: TrendingUp,
-  local_advertising: Megaphone,
-  ai_automation: Bot,
-  digital_marketing: Rocket,
-  freelancing: Laptop,
-};
+import { BUSINESS_CATALOG } from "@/lib/constants";
+import { BUSINESS_ICONS } from "@/components/beta/businessIcons";
 
 const AMWAY_LINKS: { href: string; label: string; detail: string; icon: LucideIcon }[] = [
   { href: "/pipeline", label: "Pipeline Tracker & Candidate Roadmap", detail: "Every candidate, every step.", icon: GitBranch },

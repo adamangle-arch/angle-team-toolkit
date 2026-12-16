@@ -149,7 +149,12 @@ export default function BottomNav() {
               }`}
               style={
                 active
-                  ? { background: "rgba(245,158,11,0.14)", boxShadow: "0 0 16px -2px rgba(245,158,11,0.4)" }
+                  ? isBetaHomepage
+                    ? // Flatter than the glow below, matching the redesign
+                      // mockups - a plain gold tint behind the active tab,
+                      // no drop shadow.
+                      { background: "rgba(245,158,11,0.12)" }
+                    : { background: "rgba(245,158,11,0.14)", boxShadow: "0 0 16px -2px rgba(245,158,11,0.4)" }
                   : undefined
               }
             >

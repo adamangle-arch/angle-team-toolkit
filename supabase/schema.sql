@@ -9004,3 +9004,18 @@ create policy "update_own" on user_financials for update using (user_id = auth.u
 
 drop policy if exists "delete_own" on user_financials;
 create policy "delete_own" on user_financials for delete using (user_id = auth.uid());
+
+-- ============================================================
+-- Private beta redesign (visual pass): one-time, optional data update,
+-- not run automatically by this file. profiles.theme_color defaults to
+-- 'amber' for literally everyone (see the column default far above), so
+-- there's no way to tell "never touched it" apart from "deliberately
+-- re-picked amber" - this just nudges Adam's own row from the universal
+-- default to the existing 'gold' preset (lib/constants.ts THEME_COLORS)
+-- as a one-time starting point. Run it once if wanted; after that, My
+-- Profile's own App Color picker is the only thing that ever touches
+-- this column again - nothing here keeps re-applying it.
+-- ============================================================
+-- update profiles set theme_color = 'gold'
+-- where theme_color = 'amber'
+--   and id = (select id from auth.users where lower(email) = 'adamangle@icloud.com');

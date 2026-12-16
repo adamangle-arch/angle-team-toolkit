@@ -20,11 +20,13 @@ import {
   Sparkles,
   Megaphone,
   ChevronRight,
+  PenLine,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
 import { supabase } from "@/lib/supabaseClient";
 import { getToday } from "@/lib/dates";
 import BusinessGrid from "@/components/beta/BusinessGrid";
+import AccountMenu from "@/components/beta/AccountMenu";
 
 type StreakToday = {
   read: boolean;
@@ -72,16 +74,13 @@ function currency(n: number): string {
 // non-beta account keeps seeing the original app/home/page.tsx JSX
 // completely unchanged; this file touches none of it.
 export default function BetaHome() {
-  const { user, refreshCoreRunStatus, unreadNotificationCount } = useAuth();
-  const [firstName, setFirstName] = useState<string | null>(null);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const { user, unreadNotificationCount, levelProgress, firstName } = useAuth();
   const [streak, setStreak] = useState(0);
   const [today, setToday] = useState<StreakToday>({ read: false, listen: false, story_share: false, daily_update: false });
   const [events, setEvents] = useState<UpcomingEvent[]>([]);
   const [financials, setFinancials] = useState<Financials | null>(null);
   const [showFinancials, setShowFinancials] = useState(false);
   const [spotlight, setSpotlight] = useState<Spotlight | null>(null);
-  const [savingItem, setSavingItem] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +90,6 @@ export default function BetaHome() {
 
     async function load() {
       const [
-        { data: profileRow },
         { data: streakCount },
         { data: streakRow },
         { data: eventRows },
@@ -101,7 +99,6 @@ export default function BetaHome() {
         { data: challengeRows },
         { count: storyCount },
       ] = await Promise.all([
-        supabase.from("profiles").select("first_name,photo_url").eq("id", user.id).maybeSingle(),
         supabase.rpc("get_current_streak", { p_user_id: user.id }),
         supabase.from("streak_days").select("read,listen,story_share,daily_update").eq("user_id", user.id).eq("day", day).maybeSingle(),
         supabase
@@ -119,8 +116,6 @@ export default function BetaHome() {
       ]);
 
       if (cancelled) return;
-      setFirstName((profileRow as { first_name: string | null } | null)?.first_name ?? null);
-      setPhotoUrl((profileRow as { photo_url: string | null } | null)?.photo_url ?? null);
       setStreak(typeof streakCount === "number" ? streakCount : 0);
       if (streakRow) setToday(streakRow as StreakToday);
       setEvents((eventRows as UpcomingEvent[]) ?? []);
@@ -145,85 +140,64 @@ export default function BetaHome() {
     };
   }, [user.id]);
 
-  // app/streak/page.tsx deliberately moved away from a bare manual
-  // toggle years ago - read/listen/story_share are meant to come from
-  // real detail (an amount, a count), not an empty checkbox, so a
-  // from-scratch streak day still means something. A homepage quick-tap
-  // can't collect that detail without turning into its own form, so each
-  // tap here writes the smallest truthful detail that matches the row's
-  // own label exactly (15 min of reading, one audio, one activity) -
-  // never more than the row claims, and always undone cleanly by
-  // tapping again. Richer detail (what you read, more than one audio)
-  // still only happens on the real Streak page.
-  const QUICK_DETAIL: Record<"read" | "listen" | "story_share", Record<string, unknown>> = {
-    read: { read_minutes: 15, read_amount: "15 min" },
-    listen: { listen_count: 1 },
-    story_share: { story_shares: 1 },
-  };
-
-  async function toggleToday(field: "read" | "listen" | "story_share") {
-    setSavingItem(field);
-    const turningOn = !today[field];
-    const next = { ...today, [field]: turningOn };
-    setToday(next);
-    const detail = QUICK_DETAIL[field];
-    const zeroedDetail = Object.fromEntries(Object.keys(detail).map((k) => [k, typeof detail[k] === "string" ? "" : 0]));
-    const { error } = await supabase.from("streak_days").upsert(
-      {
-        user_id: user.id,
-        day: getToday(),
-        [field]: turningOn,
-        ...(turningOn ? detail : zeroedDetail),
-      },
-      { onConflict: "user_id,day" }
-    );
-    setSavingItem(null);
-    if (error) {
-      setToday(today);
-      return;
-    }
-    refreshCoreRunStatus();
-  }
-
   const doneCount = [today.read, today.listen, today.story_share, today.daily_update].filter(Boolean).length;
   const pct = Math.round((doneCount / 4) * 100);
   const circumference = 2 * Math.PI * 26;
+  // Falls back to a fresh level-1 bar while components/AuthGate.tsx's own
+  // badges fetch is still in flight (first render only) - never fabricated
+  // data, just what level 1 with 0 XP actually looks like.
+  const lvl = levelProgress ?? { level: 1, points: 0, currentLevelPoints: 0, nextLevelPoints: 100, progress: 0 };
 
   return (
     <>
-      <header className="app-header flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white">
-              {(firstName ?? "?").slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white">
-              {greeting()}{firstName ? `, ${firstName}` : ""}
-            </p>
-            {streak > 0 && (
-              <p className="flex items-center gap-1 text-[11px] font-medium text-amber-light">
-                <Flame className="h-3 w-3" aria-hidden />
-                {streak}-day Core Run streak
-              </p>
-            )}
+      <header className="app-header space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon-192.png" alt="" className="h-7 w-7 shrink-0 rounded-lg" />
+            <span className="truncate text-sm font-bold text-white">Angle Team</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link href="/notifications" className="btn-icon relative !h-9 !w-9" aria-label="Notifications">
+              <Bell className="h-4.5 w-4.5" aria-hidden />
+              {unreadNotificationCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-paper">
+                  {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+                </span>
+              )}
+            </Link>
+            <AccountMenu />
           </div>
         </div>
-        <Link href="/notifications" className="btn-icon relative shrink-0" aria-label="Notifications">
-          <Bell className="h-4.5 w-4.5" aria-hidden />
-          {unreadNotificationCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-paper">
-              {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
-            </span>
-          )}
-        </Link>
+        <h1 className="truncate text-2xl font-extrabold text-white">
+          {greeting()}
+          {firstName ? `, ${firstName}` : ""}.
+        </h1>
       </header>
 
       <main className="page-main">
+        {/* Personal Progress */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="card flex items-center gap-2.5 !p-3.5">
+            <Flame className="h-5 w-5 shrink-0 text-amber-light" aria-hidden />
+            <p className="text-sm font-bold text-white">{streak}-day streak</p>
+          </div>
+          <div className="card space-y-1.5 !p-3.5">
+            <p className="truncate text-sm font-bold text-white">
+              Level {lvl.level}{" "}
+              <span className="font-normal text-slate-400">
+                • {lvl.points}{lvl.nextLevelPoints !== null ? ` / ${lvl.nextLevelPoints}` : ""} XP
+              </span>
+            </p>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-amber transition-all duration-500"
+                style={{ width: `${Math.round(lvl.progress * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Today's Core Run */}
         <div className="card space-y-3">
           <div className="flex items-center justify-between">
@@ -252,47 +226,30 @@ export default function BetaHome() {
               </text>
             </svg>
             <div className="min-w-0 flex-1 space-y-1.5">
-              <CoreRunRow
-                icon={BookOpen}
-                label="Read for 15 minutes"
-                done={today.read}
-                saving={savingItem === "read"}
-                onToggle={() => toggleToday("read")}
-              />
-              <CoreRunRow
-                icon={Headphones}
-                label="Listen to an educational audio"
-                done={today.listen}
-                saving={savingItem === "listen"}
-                onToggle={() => toggleToday("listen")}
-              />
-              <CoreRunRow
-                icon={Activity}
-                label="Business-building activity"
-                done={today.story_share}
-                saving={savingItem === "story_share"}
-                onToggle={() => toggleToday("story_share")}
-              />
-              <Link href="/streak" className="flex items-center gap-2 text-xs">
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    today.daily_update ? "border-amber bg-amber" : "border-slate-600"
-                  }`}
-                >
-                  {today.daily_update && <Check className="h-2.5 w-2.5 text-ink" aria-hidden />}
-                </span>
-                <Send className="h-3 w-3 shrink-0 text-slate-500" aria-hidden />
-                <span className={today.daily_update ? "text-slate-400 line-through" : "text-white"}>
-                  Submit daily update
-                </span>
-                <ChevronRight className="ml-auto h-3 w-3 shrink-0 text-slate-600" aria-hidden />
-              </Link>
+              {/* Each row opens the real Streak page to log/edit - a
+                  homepage checkbox that silently wrote "done" without the
+                  real detail (what was read, what was listened to) behind
+                  it would be exactly the fabricated activity this redesign
+                  spec says never to allow, so these are honest read-only
+                  reflections of today's real streak_days row, not
+                  independent toggles. */}
+              <CoreRunRow icon={BookOpen} label="Read for 15 minutes" done={today.read} />
+              <CoreRunRow icon={Headphones} label="Listen to an educational audio" done={today.listen} />
+              <CoreRunRow icon={Activity} label="Business-building activity" done={today.story_share} />
+              <CoreRunRow icon={Send} label="Submit daily update" done={today.daily_update} />
             </div>
           </div>
         </div>
 
+        {/* Quick Actions */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <QuickAction icon={PenLine} label="Log activity" href="/streak" />
+          <QuickAction icon={UserPlus} label="Add contact" href="/contacts" />
+          <QuickAction icon={Sparkles} label="AI coach" href="/assistant" />
+        </div>
+
         {/* My Businesses */}
-        <BusinessGrid limit={4} />
+        <BusinessGrid limit={4} showManage={false} />
 
         {/* Up Next */}
         <div className="card space-y-2">
@@ -361,12 +318,12 @@ export default function BetaHome() {
           )}
         </div>
 
-        {/* Community Spotlight */}
+        {/* Community Wins */}
         {spotlight && (
           <div className="card space-y-2.5">
             <p className="section-title flex items-center gap-1.5">
               <Sparkles className="h-4 w-4" aria-hidden />
-              Community Spotlight
+              Community Wins
             </p>
             <div className="space-y-2 text-sm">
               {spotlight.recentBadges.length > 0 && (
@@ -395,21 +352,18 @@ export default function BetaHome() {
   );
 }
 
-function CoreRunRow({
-  icon: Icon,
-  label,
-  done,
-  saving,
-  onToggle,
-}: {
-  icon: typeof BookOpen;
-  label: string;
-  done: boolean;
-  saving: boolean;
-  onToggle: () => void;
-}) {
+function QuickAction({ icon: Icon, label, href }: { icon: typeof PenLine; label: string; href: string }) {
   return (
-    <button className="flex w-full items-center gap-2 text-xs" onClick={onToggle} disabled={saving}>
+    <Link href={href} className="card flex flex-col items-center gap-1.5 !p-3 text-center transition active:scale-[0.98]">
+      <Icon className="h-4.5 w-4.5 shrink-0 text-amber-light" aria-hidden />
+      <span className="text-xs font-medium text-white">{label}</span>
+    </Link>
+  );
+}
+
+function CoreRunRow({ icon: Icon, label, done }: { icon: typeof BookOpen; label: string; done: boolean }) {
+  return (
+    <Link href="/streak" className="flex w-full items-center gap-2 text-xs">
       <span
         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
           done ? "border-amber bg-amber" : "border-slate-600"
@@ -419,7 +373,8 @@ function CoreRunRow({
       </span>
       <Icon className="h-3 w-3 shrink-0 text-slate-500" aria-hidden />
       <span className={done ? "text-slate-400 line-through" : "text-white"}>{label}</span>
-    </button>
+      <ChevronRight className="ml-auto h-3 w-3 shrink-0 text-slate-600" aria-hidden />
+    </Link>
   );
 }
 

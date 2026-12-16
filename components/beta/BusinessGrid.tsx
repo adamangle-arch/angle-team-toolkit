@@ -2,41 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Briefcase,
-  FlaskConical,
-  ShieldCheck,
-  HeartPulse,
-  Syringe,
-  TrendingUp,
-  Megaphone,
-  Bot,
-  Rocket,
-  Laptop,
-  Settings,
-  Plus,
-  X,
-  Star,
-  ChevronUp,
-  ChevronDown,
-  type LucideIcon,
-} from "lucide-react";
+import { Briefcase, Settings, Plus, X, Star, ChevronUp, ChevronDown } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
 import { supabase } from "@/lib/supabaseClient";
 import { BUSINESS_CATALOG, type BusinessKey } from "@/lib/constants";
-
-const BUSINESS_ICONS: Record<BusinessKey, LucideIcon> = {
-  amway: Briefcase,
-  sovernt_bio: FlaskConical,
-  life_insurance: ShieldCheck,
-  vital_health: HeartPulse,
-  peptide_co: Syringe,
-  trading_education: TrendingUp,
-  local_advertising: Megaphone,
-  ai_automation: Bot,
-  digital_marketing: Rocket,
-  freelancing: Laptop,
-};
+import { BUSINESS_ICONS } from "@/components/beta/businessIcons";
 
 type UserBusinessRow = {
   id: string;
@@ -56,9 +26,15 @@ export default function BusinessGrid({
   limit?: number;
   showManage?: boolean;
 }) {
-  const { user } = useAuth();
+  const { user, ownerId } = useAuth();
   const [rows, setRows] = useState<UserBusinessRow[] | null>(null);
   const [managing, setManaging] = useState(false);
+  // Only Amway has a real data model behind it today - this is the one
+  // live per-business statistic the catalog can honestly show (everyone
+  // else stays "Coming soon" rather than a fabricated number). "Active"
+  // mirrors the Candidate Roadmap's own definition (current_step >= 1,
+  // not launched, not filtered out).
+  const [activeCandidateCount, setActiveCandidateCount] = useState<number | null>(null);
 
   async function load() {
     const { data, error } = await supabase
@@ -98,6 +74,19 @@ export default function BusinessGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    supabase
+      .from("candidates")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ownerId)
+      .eq("launched", false)
+      .eq("filtered_out", false)
+      .gte("current_step", 1)
+      .then(({ count, error }) => {
+        setActiveCandidateCount(error ? null : (count ?? 0));
+      });
+  }, [ownerId]);
 
   if (rows === null) {
     return <div className="card h-24 animate-pulse" />;
@@ -148,13 +137,30 @@ export default function BusinessGrid({
                 </div>
                 <div>
                   <p className="truncate text-sm font-semibold text-white">{def.label}</p>
-                  <p className="text-[11px]" style={{ color: def.builtOut ? def.accent : undefined }}>
-                    {def.builtOut ? "Open dashboard" : "Coming soon"}
+                  <p className="truncate text-[11px]" style={{ color: def.builtOut ? def.accent : undefined }}>
+                    {def.key === "amway" && activeCandidateCount !== null
+                      ? `${activeCandidateCount} active candidate${activeCandidateCount === 1 ? "" : "s"}`
+                      : def.builtOut
+                        ? "Open dashboard"
+                        : "Coming soon"}
                   </p>
                 </div>
               </Link>
             );
           })}
+          {visible.length === 1 && (
+            <button
+              type="button"
+              onClick={() => setManaging(true)}
+              className="card flex flex-col items-center justify-center gap-1.5 !p-3 text-center transition active:scale-[0.98]"
+              style={{ borderStyle: "dashed" }}
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber/15 text-amber-light">
+                <Plus className="h-4.5 w-4.5" aria-hidden />
+              </span>
+              <p className="text-xs font-semibold text-amber-light">Add a Business</p>
+            </button>
+          )}
         </div>
       )}
 

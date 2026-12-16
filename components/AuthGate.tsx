@@ -18,6 +18,7 @@ import PullToRefresh from "./PullToRefresh";
 import { ONBOARDING_SESSIONS, isPrimaryUser, isBetaUser, type ThemeColor } from "@/lib/constants";
 import { applyTheme, applyColorMode } from "@/lib/applyTheme";
 import { getToday } from "@/lib/dates";
+import { pointsForBadgeKeys, levelProgress as computeLevelProgress, type LevelProgress } from "@/lib/levels";
 import type { Profile } from "@/lib/types";
 
 type AuthContextValue = {
@@ -52,6 +53,16 @@ type AuthContextValue = {
   // supabase/schema.sql). False for every other account, always, with
   // no client-side way to flip it - this is read-only here on purpose.
   isBetaHomepage: boolean;
+  // Already loaded as part of `profile` below - exposed directly so
+  // beta-only components (the account menu, BetaHome) don't each run
+  // their own redundant `profiles` select just for these two fields.
+  firstName: string | null;
+  photoUrl: string | null;
+  // Adam's own level/XP (lib/levels.ts, same points-from-badges math My
+  // Profile and Leaderboard already use) - null for every other account.
+  // Beta-only query (see the effect below): nobody else's session pays
+  // for it.
+  levelProgress: LevelProgress | null;
   // Same value that drives the data-theme attribute below, exposed so
   // components that need to vary more than CSS custom properties can
   // give them (e.g. Home's grid tiles picking a themed palette/icon for
@@ -119,6 +130,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [activeUserIds, setActiveUserIds] = useState<string[]>([]);
   const [coreRunStatus, setCoreRunStatus] = useState<AuthContextValue["coreRunStatus"]>(null);
   const [isBetaHomepage, setIsBetaHomepage] = useState(false);
+  const [myLevel, setMyLevel] = useState<LevelProgress | null>(null);
   // Tapping "Skip for now" on the welcome video doesn't change anything
   // on the profile (welcome_video_watched_at stays null, on purpose, so
   // it auto-plays again next app open) - without this, needsWelcomeVideo
@@ -338,6 +350,33 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [fullyAuthed, user?.email]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // Adam's level/XP for the beta header's account menu and Home's level
+  // card - same math as My Profile and Leaderboard (lib/levels.ts), just
+  // computed here once per app open instead of in each beta component
+  // separately. Gated on isBetaHomepage (not just the identity check)
+  // so it only ever runs once the beta is actually on, same as every
+  // other beta-only fetch.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!isBetaHomepage || !user) {
+      setMyLevel(null);
+      return;
+    }
+    supabase
+      .from("user_badges")
+      .select("badge_key")
+      .eq("user_id", user.id)
+      .then(({ data, error }) => {
+        if (error) {
+          setMyLevel(null);
+          return;
+        }
+        const points = pointsForBadgeKeys((data as { badge_key: string }[]).map((b) => b.badge_key));
+        setMyLevel(computeLevelProgress(points));
+      });
+  }, [isBetaHomepage, user]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   // Live badge updates via Supabase Realtime - without this, a push
   // notification that arrives while the app is already open doesn't
   // touch the nav badge until the next full app open (the effect above
@@ -517,6 +556,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         coreRunStatus,
         refreshCoreRunStatus,
         isBetaHomepage,
+        firstName: profile.first_name,
+        photoUrl: profile.photo_url,
+        levelProgress: myLevel,
         themeColor: profile.theme_color || "amber",
         welcomeVideoWatchedAt: profile.welcome_video_watched_at,
         refreshProfile: () => loadProfile(user.id),
