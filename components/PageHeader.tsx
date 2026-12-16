@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { useAuth } from "./AuthGate";
 import AccountMenu from "./beta/AccountMenu";
+import CompassMark from "./beta/CompassMark";
 
 // Private beta only - the redesign spec explicitly calls out the
 // permanent My Profile/Sign Out buttons and the oversized gradient
@@ -19,8 +20,7 @@ function BetaPageHeader({ title }: { title: React.ReactNode }) {
     <header className="app-header space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon-192.png" alt="" className="h-7 w-7 shrink-0 rounded-lg" />
+          <CompassMark size={26} />
           <span className="truncate text-sm font-bold text-white">Angle Team</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">

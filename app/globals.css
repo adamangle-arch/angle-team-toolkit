@@ -719,4 +719,42 @@ body {
       animation: none;
     }
   }
+
+  /* Compass needle settling into place (private beta brand identity) -
+     a brief one-shot tilt like a real compass finding north, used on the
+     beta's initial-load moment and welcome screen. Never a continuous
+     spin - "both" holds the 0% state before it starts and the 100% state
+     after it ends, so there's no flash back to unrotated. */
+  @keyframes compass-settle {
+    0% {
+      transform: rotate(-18deg);
+    }
+    50% {
+      transform: rotate(8deg);
+    }
+    75% {
+      transform: rotate(-4deg);
+    }
+    100% {
+      transform: rotate(0deg);
+    }
+  }
+  .animate-compass-settle {
+    animation: compass-settle 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: center;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-compass-settle {
+      animation: none;
+    }
+  }
+
+  /* Skeleton/placeholder pulses (Tailwind's animate-pulse) are purely
+     decorative loading indicators, not content - safe to freeze for
+     anyone who has asked the OS to reduce motion. */
+  @media (prefers-reduced-motion: reduce) {
+    .animate-pulse {
+      animation: none;
+    }
+  }
 }

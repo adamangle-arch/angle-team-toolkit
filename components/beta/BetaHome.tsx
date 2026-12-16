@@ -21,12 +21,16 @@ import {
   Megaphone,
   ChevronRight,
   PenLine,
+  Compass,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
 import { supabase } from "@/lib/supabaseClient";
 import { getToday } from "@/lib/dates";
+import { ONBOARDING_SESSIONS } from "@/lib/constants";
 import BusinessGrid from "@/components/beta/BusinessGrid";
 import AccountMenu from "@/components/beta/AccountMenu";
+import CompassMark from "@/components/beta/CompassMark";
+import BetaWelcomeOverlay from "@/components/beta/BetaWelcomeOverlay";
 
 type StreakToday = {
   read: boolean;
@@ -51,6 +55,64 @@ type Spotlight = {
   storyCountThisWeek: number;
 };
 
+type OldestCandidate = { id: string; name: string; connected_date: string };
+
+type NextMove = { title: string; detail: string; href: string };
+
+// Deterministic, no AI call - "Your Next Move" picks the single most
+// time-sensitive or valuable real thing to do, in a fixed priority
+// order, from data this page already has. A soon-to-start meeting beats
+// an unfinished Core Run item beats a stalled candidate beats continuing
+// training, because each of those is progressively less time-boxed.
+function computeNextMove({
+  events,
+  today,
+  oldestCandidate,
+  onboardingComplete,
+  unlockedThrough,
+}: {
+  events: UpcomingEvent[];
+  today: StreakToday;
+  oldestCandidate: OldestCandidate | null;
+  onboardingComplete: boolean;
+  unlockedThrough: number;
+}): NextMove {
+  const now = Date.now();
+  const soonEvent = events.find((e) => {
+    const msUntil = new Date(e.event_at).getTime() - now;
+    return msUntil >= 0 && msUntil <= 2 * 3600000;
+  });
+  if (soonEvent) {
+    const minsUntil = Math.round((new Date(soonEvent.event_at).getTime() - now) / 60000);
+    return {
+      title: `Prepare for ${soonEvent.title}`,
+      detail: minsUntil < 60 ? `Starting in ${minsUntil} min` : `Starting in ${Math.round(minsUntil / 60)}h`,
+      href: "/calendar",
+    };
+  }
+  if (!today.read || !today.listen || !today.story_share || !today.daily_update) {
+    const detail = !today.read
+      ? "Read for 15 minutes"
+      : !today.listen
+        ? "Listen to an educational audio"
+        : !today.story_share
+          ? "Log a business-building activity"
+          : "Submit your daily update";
+    return { title: "Complete today's Core Run", detail, href: "/streak" };
+  }
+  if (oldestCandidate) {
+    const daysSince = Math.floor((now - new Date(`${oldestCandidate.connected_date}T00:00:00`).getTime()) / 86400000);
+    if (daysSince >= 3) {
+      return { title: `Follow up with ${oldestCandidate.name}`, detail: `Connected ${daysSince} days ago`, href: "/pipeline" };
+    }
+  }
+  if (!onboardingComplete) {
+    const session = ONBOARDING_SESSIONS[Math.min(Math.max(unlockedThrough, 1), ONBOARDING_SESSIONS.length) - 1];
+    return { title: "Continue your training", detail: session?.title ?? "Business Classroom", href: "/onboarding" };
+  }
+  return { title: "You're all caught up", detail: "Nothing urgent right now - nice work.", href: "/streak" };
+}
+
 function greeting(): string {
   const hour = new Date().getHours();
   if (hour < 5) return "Burning the midnight oil";
@@ -74,13 +136,40 @@ function currency(n: number): string {
 // non-beta account keeps seeing the original app/home/page.tsx JSX
 // completely unchanged; this file touches none of it.
 export default function BetaHome() {
-  const { user, unreadNotificationCount, levelProgress, firstName } = useAuth();
+  const { user, ownerId, unreadNotificationCount, levelProgress, firstName, onboardingComplete, unlockedThrough } = useAuth();
   const [streak, setStreak] = useState(0);
   const [today, setToday] = useState<StreakToday>({ read: false, listen: false, story_share: false, daily_update: false });
   const [events, setEvents] = useState<UpcomingEvent[]>([]);
   const [financials, setFinancials] = useState<Financials | null>(null);
   const [showFinancials, setShowFinancials] = useState(false);
   const [spotlight, setSpotlight] = useState<Spotlight | null>(null);
+  const [oldestCandidate, setOldestCandidate] = useState<OldestCandidate | null>(null);
+  const [showWelcome, setShowWelcome] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
+
+  // Reads localStorage (an external system, same shape
+  // components/CallRatingPanel.tsx already disables this rule for) once
+  // on mount to decide whether this device has seen the welcome screen.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("atk_beta_welcome_seen_v1")) setShowWelcome(true);
+    } catch {
+      // Private-browsing/blocked storage - just skip the one-time welcome
+      // screen rather than show it on every single visit.
+    }
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  function dismissWelcome() {
+    setShowWelcome(false);
+    try {
+      localStorage.setItem("atk_beta_welcome_seen_v1", "1");
+    } catch {
+      // Nothing to persist to - it'll just show again next visit, same
+      // as any other localStorage-blocked convenience in this app.
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -98,6 +187,7 @@ export default function BetaHome() {
         { data: memberRows },
         { data: challengeRows },
         { count: storyCount },
+        { data: candidateRow },
       ] = await Promise.all([
         supabase.rpc("get_current_streak", { p_user_id: user.id }),
         supabase.from("streak_days").select("read,listen,story_share,daily_update").eq("user_id", user.id).eq("day", day).maybeSingle(),
@@ -113,12 +203,27 @@ export default function BetaHome() {
         supabase.from("profiles").select("id,first_name,last_name").neq("id", user.id).order("created_at", { ascending: false }).limit(3),
         supabase.from("team_challenges").select("id,title,starts_on,ends_on").gte("ends_on", day).order("starts_on", { ascending: true }).limit(2),
         supabase.from("story_posts").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+        // Oldest still-active candidate (connected longest ago without
+        // advancing) - "Your Next Move" below's real, non-fabricated
+        // stand-in for "needs a follow-up" (no follow-up-date column
+        // exists on candidates to query directly).
+        supabase
+          .from("candidates")
+          .select("id,name,connected_date")
+          .eq("user_id", ownerId)
+          .eq("launched", false)
+          .eq("filtered_out", false)
+          .gte("current_step", 1)
+          .order("connected_date", { ascending: true })
+          .limit(1)
+          .maybeSingle(),
       ]);
 
       if (cancelled) return;
       setStreak(typeof streakCount === "number" ? streakCount : 0);
       if (streakRow) setToday(streakRow as StreakToday);
       setEvents((eventRows as UpcomingEvent[]) ?? []);
+      setOldestCandidate((candidateRow as OldestCandidate | null) ?? null);
       setFinancials((financialRow as Financials | null) ?? { revenue: 0, expenses: 0, income_goal: 0, profitable_streams: 0 });
       setSpotlight({
         recentBadges: ((badgeRows as { user_id: string; badge_key: string }[]) ?? []).map((b) => ({
@@ -132,13 +237,14 @@ export default function BetaHome() {
         challenges: (challengeRows as Spotlight["challenges"]) ?? [],
         storyCountThisWeek: storyCount ?? 0,
       });
+      setDataLoaded(true);
     }
 
     load();
     return () => {
       cancelled = true;
     };
-  }, [user.id]);
+  }, [user.id, ownerId]);
 
   const doneCount = [today.read, today.listen, today.story_share, today.daily_update].filter(Boolean).length;
   const pct = Math.round((doneCount / 4) * 100);
@@ -147,14 +253,15 @@ export default function BetaHome() {
   // badges fetch is still in flight (first render only) - never fabricated
   // data, just what level 1 with 0 XP actually looks like.
   const lvl = levelProgress ?? { level: 1, points: 0, currentLevelPoints: 0, nextLevelPoints: 100, progress: 0 };
+  const nextMove = computeNextMove({ events, today, oldestCandidate, onboardingComplete, unlockedThrough });
 
   return (
     <>
+      {showWelcome && <BetaWelcomeOverlay onDismiss={dismissWelcome} />}
       <header className="app-header space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon-192.png" alt="" className="h-7 w-7 shrink-0 rounded-lg" />
+            <CompassMark size={26} />
             <span className="truncate text-sm font-bold text-white">Angle Team</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -176,6 +283,34 @@ export default function BetaHome() {
       </header>
 
       <main className="page-main">
+        {/* Your Next Move */}
+        {dataLoaded ? (
+          <Link
+            href={nextMove.href}
+            className="card flex items-center gap-3 !border-amber/30 !bg-gradient-to-br !from-navy-lighter !to-navy !p-4"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber/15">
+              <Compass className="h-5 w-5 text-amber-light" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-bold uppercase tracking-wide text-amber-light">
+                Your Next Move
+              </span>
+              <span className="block truncate text-base font-bold text-white">{nextMove.title}</span>
+              <span className="block truncate text-sm text-slate-400">{nextMove.detail}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-slate-500" aria-hidden />
+          </Link>
+        ) : (
+          <div className="card flex items-center gap-3 !p-4" aria-hidden>
+            <span className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-navy-lighter" />
+            <span className="min-w-0 flex-1 space-y-2">
+              <span className="block h-2.5 w-24 animate-pulse rounded bg-navy-lighter" />
+              <span className="block h-3.5 w-40 animate-pulse rounded bg-navy-lighter" />
+            </span>
+          </div>
+        )}
+
         {/* Personal Progress */}
         <div className="grid grid-cols-2 gap-3">
           <div className="card flex items-center gap-2.5 !p-3.5">

@@ -502,7 +502,7 @@ export default function MyProfilePage() {
               {teamSaved && <p className="text-xs text-amber-light">Team updated.</p>}
             </div>
 
-            <div className="card space-y-2">
+            <div id="account-settings" className="card space-y-2 scroll-mt-20">
               <p className="section-title flex items-center gap-1.5">
                 <Globe className="h-4 w-4" aria-hidden />
                 My Time Zone
