@@ -57,15 +57,15 @@ type CourseTile = {
 // course without an entry here keeps its gradient-plus-icon placeholder
 // cover instead of a fabricated photo.
 const COURSE_COVERS: Record<string, string> = {
-  amway: "/beta/academy/featured-classroom.jpg",
+  amway: "/beta/academy/business-amway-products.jpg",
   sovernt_bio: "/beta/academy/business-sovernt-bio.jpg",
   life_insurance: "/beta/academy/business-life-insurance.jpg",
-  vital_health: "/beta/academy/business-vital-health.jpg",
-  "Sales Mastery": "/beta/academy/skill-sales-mastery.jpg",
   "AI and Automation": "/beta/academy/skill-ai-automation.jpg",
-  "Video Editing": "/beta/academy/skill-video-editing.jpg",
-  "Health and Fitness": "/beta/academy/dev-health-fitness.jpg",
-  "Public Speaking": "/beta/academy/dev-public-speaking.jpg",
+  "Social Media Marketing": "/beta/academy/skill-social-media-marketing.jpg",
+  "Sales Mastery": "/beta/academy/skill-sales-mastery.jpg",
+  Leadership: "/beta/academy/dev-leadership.jpg",
+  Communication: "/beta/academy/dev-communication.jpg",
+  Discipline: "/beta/academy/dev-discipline.jpg",
 };
 
 // A rotating set of gradient pairs so every subject gets its own visual
@@ -255,8 +255,8 @@ export default function AcademyPage() {
             </span>
           </div>
           <div className="absolute inset-x-4 bottom-3 space-y-1.5">
-            <p className="truncate text-xl font-bold text-white">Amway Business Classroom</p>
-            <p className="truncate text-xs text-white/80">
+            <p className="text-xl font-bold text-white">Amway Business Classroom</p>
+            <p className="text-xs text-white/80">
               {onboardingComplete
                 ? "All 5 sessions complete — revisit any session anytime."
                 : `${currentSession?.title} · Session ${unlockedThrough} of ${ONBOARDING_SESSIONS.length}`}
@@ -281,8 +281,8 @@ export default function AcademyPage() {
                 <link.icon className="h-4 w-4" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-beta-text">{link.label}</span>
-                <span className="block truncate text-xs text-beta-text-muted">{link.detail}</span>
+                <span className="block text-sm font-semibold text-beta-text">{link.label}</span>
+                <span className="block text-xs text-beta-text-muted">{link.detail}</span>
               </span>
               <ChevronRight className="h-4 w-4 shrink-0 text-beta-text-muted" aria-hidden />
             </Link>

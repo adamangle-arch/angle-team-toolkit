@@ -197,7 +197,7 @@ export default function BetaHome() {
         { data: candidateRow },
         { data: storyRows },
       ] = await Promise.all([
-        supabase.rpc("get_current_streak", { p_user_id: user.id }),
+        supabase.rpc("get_current_streak", { p_user_id: user.id, p_as_of_day: day }),
         supabase.from("streak_days").select("read,listen,story_share,daily_update").eq("user_id", user.id).eq("day", day).maybeSingle(),
         supabase
           .from("calendar_events")
@@ -310,9 +310,7 @@ export default function BetaHome() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <CompassMark size={40} />
-            <span className="truncate text-[15px] font-semibold tracking-[0.04em] text-beta-text">
-              Angle Team
-            </span>
+            <span className="text-[15px] font-semibold tracking-[0.04em] text-beta-text">Angle Team</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Link href="/notifications" className="btn-icon relative !h-9 !w-9" aria-label="Notifications">
@@ -326,7 +324,7 @@ export default function BetaHome() {
             <AccountMenu />
           </div>
         </div>
-        <h1 className="truncate text-2xl font-extrabold text-beta-text">
+        <h1 className="text-2xl font-extrabold text-beta-text">
           {greeting()}
           {firstName ? `, ${firstName}` : ""}.
         </h1>
@@ -384,8 +382,8 @@ export default function BetaHome() {
                   <Compass className="h-3.5 w-3.5" aria-hidden />
                   Your Next Move
                 </span>
-                <span className="mt-0.5 block truncate text-base font-bold text-beta-text">{nextMove.title}</span>
-                <span className="block truncate text-sm text-beta-text-muted">{nextMove.detail}</span>
+                <span className="mt-0.5 block text-base font-bold text-beta-text">{nextMove.title}</span>
+                <span className="block text-sm text-beta-text-muted">{nextMove.detail}</span>
               </Link>
               <ChevronRight className="h-5 w-5 shrink-0 self-start text-beta-text-muted" aria-hidden />
             </div>
@@ -423,14 +421,14 @@ export default function BetaHome() {
               <Flame className={`h-5 w-5 ${streak > 0 ? "text-champagne" : "text-beta-text-muted"}`} aria-hidden />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-beta-text">
+              <p className="text-sm font-bold text-beta-text">
                 {streak > 0 ? `${streak}-day streak` : "Start your streak today"}
               </p>
-              {streak >= 7 && <p className="truncate text-[11px] font-medium text-champagne">You&apos;re on a roll</p>}
+              {streak >= 7 && <p className="text-[11px] font-medium text-champagne">You&apos;re on a roll</p>}
             </div>
           </div>
           <div className="beta-card space-y-1.5 !p-3.5">
-            <p className="truncate text-sm font-bold text-beta-text">
+            <p className="text-sm font-bold text-beta-text">
               Level {lvl.level}{" "}
               <span className="font-normal text-beta-text-muted">
                 • {lvl.points}{lvl.nextLevelPoints !== null ? ` / ${lvl.nextLevelPoints}` : ""} XP
@@ -519,7 +517,7 @@ export default function BetaHome() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-beta-text">AI Business Coach</p>
-            <p className="truncate text-xs text-beta-text-muted">Ask anything — coaching tuned to your business is coming soon.</p>
+            <p className="text-xs text-beta-text-muted">Ask anything — coaching tuned to your business is coming soon.</p>
           </div>
           <ChevronRight className="h-4 w-4 shrink-0 text-beta-text-muted" aria-hidden />
         </Link>
@@ -626,7 +624,7 @@ function UpNextRow({ event }: { event: UpcomingEvent }) {
   return (
     <div className="flex items-center gap-3 rounded-lg bg-beta-elevated px-2.5 py-2">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-beta-text">{event.title}</p>
+        <p className="text-sm font-medium text-beta-text">{event.title}</p>
         <p className="text-xs text-beta-text-muted">
           {date.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
         </p>
@@ -745,7 +743,7 @@ function SpotlightRow({ icon: Icon, text, href }: { icon: typeof Trophy; text: s
   return (
     <Link href={href} className="flex items-center gap-2 text-beta-text-muted">
       <Icon className="h-3.5 w-3.5 shrink-0 text-champagne" aria-hidden />
-      <span className="truncate text-beta-text">{text}</span>
+      <span className="text-beta-text">{text}</span>
     </Link>
   );
 }

@@ -19,12 +19,22 @@ import {
   CheckCircle2,
   X,
   Wallet,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Award,
+  Megaphone,
+  Swords,
+  CalendarDays,
+  Trophy,
 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/components/AuthGate";
 import FeatureGate from "@/components/FeatureGate";
+import WhosActive from "@/components/WhosActive";
 import { supabase } from "@/lib/supabaseClient";
 import { computeBudgetTotals } from "@/lib/budget";
+import { BADGE_DEFINITIONS } from "@/lib/badges";
 import {
   isPrimaryUser,
   isGeminiGroupOwner,
@@ -59,6 +69,7 @@ import {
   getMonthStartOffset,
   getWeekStartOffset,
   getDateOffset,
+  getToday,
   formatMonthLabel,
   formatWeekRangeLabel,
   formatDateLabel,
@@ -103,6 +114,18 @@ const CRON_ROUTES = [
 function pct(numerator: number, denominator: number): string {
   if (!denominator) return "—";
   return `${Math.round((numerator / denominator) * 100)}%`;
+}
+
+function personLabel(p: { first_name: string | null; last_name: string | null; team?: string | null }): string {
+  return [p.first_name, p.last_name].filter(Boolean).join(" ") || "Team member";
+}
+
+function relativeDayLabel(iso: string): string {
+  const hours = Math.round((Date.now() - new Date(iso).getTime()) / 3600000);
+  if (hours < 1) return "just now";
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "1d ago" : `${days}d ago`;
 }
 
 function qualifies(day: StreakDay): boolean {
@@ -152,8 +175,97 @@ type MemberData = {
 };
 
 export default function TeamPage() {
-  const { user } = useAuth();
+  const { user, isBetaHomepage } = useAuth();
   const isAdmin = isPrimaryUser(user.email);
+
+  // Community-hub data for the private beta's redesigned Team page -
+  // entirely separate state/effect from everything above/below so the
+  // legacy admin view (still rendered verbatim for every other account,
+  // and tucked under "Team Tools" for the beta account) is never at
+  // risk of being touched by this. Only ever fetched for isBetaHomepage.
+  const [betaTools, setBetaTools] = useState(false);
+  const [betaStories, setBetaStories] = useState<{ user_id: string; name: string; media_url: string; media_type: "photo" | "video" }[] | null>(null);
+  const [betaMilestones, setBetaMilestones] = useState<
+    { user_id: string; first_name: string | null; last_name: string | null; team: string | null; milestone_days: number; current_streak: number }[] | null
+  >(null);
+  const [betaNewMembers, setBetaNewMembers] = useState<
+    { user_id: string; first_name: string | null; last_name: string | null; team: string | null; created_at: string }[] | null
+  >(null);
+  const [betaRecentBadges, setBetaRecentBadges] = useState<{ user_id: string; badge_key: string; earned_at: string }[] | null>(null);
+  const [betaChallenge, setBetaChallenge] = useState<{ id: string; title: string; stage_key: PipelineStageKey; starts_on: string; ends_on: string } | null>(null);
+  const [betaChallengeLeaders, setBetaChallengeLeaders] = useState<{ user_id: string; first_name: string | null; last_name: string | null; team: string | null; value: number }[] | null>(null);
+  const [betaLeaderboard, setBetaLeaderboard] = useState<
+    { user_id: string; first_name: string | null; last_name: string | null; team: string | null; streak_days: number }[] | null
+  >(null);
+  const [betaUpcomingEvents, setBetaUpcomingEvents] = useState<{ id: string; title: string; event_at: string; creator_id: string | null }[] | null>(null);
+
+  useEffect(() => {
+    if (!isBetaHomepage) return;
+    let cancelled = false;
+    const today = getToday();
+
+    async function load() {
+      const [
+        { data: storyRows },
+        { data: milestoneRows },
+        { data: newMemberRows },
+        { data: badgeRows },
+        { data: challengeRows },
+        { data: leaderboardRows },
+        { data: eventRows },
+      ] = await Promise.all([
+        supabase.rpc("get_active_stories"),
+        supabase.rpc("get_recent_milestones"),
+        supabase.rpc("get_new_members"),
+        supabase.from("user_badges").select("user_id,badge_key,earned_at").order("earned_at", { ascending: false }).limit(5),
+        supabase.from("team_challenges").select("id,title,stage_key,starts_on,ends_on").lte("starts_on", today).gte("ends_on", today).order("starts_on", { ascending: true }).limit(1),
+        supabase.rpc("get_streak_leaderboard"),
+        supabase
+          .from("calendar_events")
+          .select("id,title,event_at,creator_id")
+          .eq("scope", "downline")
+          .gte("event_at", new Date().toISOString())
+          .order("event_at", { ascending: true })
+          .limit(3),
+      ]);
+
+      if (cancelled) return;
+
+      const seen = new Set<string>();
+      const deduped: NonNullable<typeof betaStories> = [];
+      for (const row of (storyRows as { user_id: string; first_name: string | null; last_name: string | null; media_url: string; media_type: "photo" | "video" }[]) ?? []) {
+        if (seen.has(row.user_id)) continue;
+        seen.add(row.user_id);
+        deduped.push({
+          user_id: row.user_id,
+          name: [row.first_name, row.last_name].filter(Boolean).join(" ") || "Team member",
+          media_url: row.media_url,
+          media_type: row.media_type,
+        });
+      }
+      setBetaStories(deduped);
+      setBetaMilestones((milestoneRows as typeof betaMilestones) ?? []);
+      setBetaNewMembers((newMemberRows as typeof betaNewMembers) ?? []);
+      setBetaRecentBadges((badgeRows as typeof betaRecentBadges) ?? []);
+
+      const challenge = ((challengeRows as NonNullable<typeof betaChallenge>[]) ?? [])[0] ?? null;
+      setBetaChallenge(challenge);
+      if (challenge) {
+        const { data: leaders } = await supabase.rpc("get_challenge_leaderboard", { p_challenge_id: challenge.id });
+        if (!cancelled) setBetaChallengeLeaders(((leaders as typeof betaChallengeLeaders) ?? []).slice(0, 3));
+      } else {
+        setBetaChallengeLeaders(null);
+      }
+
+      setBetaLeaderboard(((leaderboardRows as typeof betaLeaderboard) ?? []).slice(0, 5));
+      setBetaUpcomingEvents((eventRows as typeof betaUpcomingEvents) ?? []);
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isBetaHomepage, user.id]);
 
   const [viewMode, setViewMode] = useState<ViewMode>("members");
   const [periodType, setPeriodType] = useState<PeriodType>("weekly");
@@ -744,6 +856,48 @@ export default function TeamPage() {
     });
   }, [diagnostics]);
 
+  // Community activity feed for the beta Team hub - new signups and
+  // badge earns merged into one real, timestamped feed (never a
+  // fabricated "activity" item). Badge-earn rows only carry a user_id,
+  // so names are resolved against `profiles` (already loaded team-wide
+  // for an admin) rather than a second query.
+  const teamPulse = useMemo(() => {
+    const profileById = new Map(profiles.map((p) => [p.id, p]));
+    const fromBadges = (betaRecentBadges ?? []).map((b) => {
+      const p = profileById.get(b.user_id);
+      const badgeLabel = BADGE_DEFINITIONS.find((d) => d.key === b.badge_key)?.label ?? b.badge_key.replace(/_/g, " ");
+      return {
+        id: `badge:${b.user_id}:${b.badge_key}:${b.earned_at}`,
+        icon: Award,
+        text: `${p ? personLabel(p) : "Someone"} earned ${badgeLabel}`,
+        at: b.earned_at,
+      };
+    });
+    const fromNewMembers = (betaNewMembers ?? []).map((m) => ({
+      id: `new:${m.user_id}`,
+      icon: Sparkles,
+      text: `Welcome ${personLabel(m)} to the team!`,
+      at: m.created_at,
+    }));
+    return [...fromBadges, ...fromNewMembers].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+  }, [profiles, betaRecentBadges, betaNewMembers]);
+
+  // One deterministic highlight, never random - a live streak milestone
+  // takes priority (most worth celebrating right now), falling back to
+  // the longest active streak on the team, and hidden entirely when
+  // there's nothing real to show.
+  const featuredMember = useMemo(() => {
+    if (betaMilestones && betaMilestones.length > 0) {
+      const m = betaMilestones[0];
+      return { name: personLabel(m), team: m.team, detail: `🔥 ${m.milestone_days}-day Core Run Streak milestone!` };
+    }
+    if (betaLeaderboard && betaLeaderboard.length > 0 && betaLeaderboard[0].streak_days > 0) {
+      const m = betaLeaderboard[0];
+      return { name: personLabel(m), team: m.team, detail: `Leading the team with a ${m.streak_days}-day Core Run Streak` };
+    }
+    return null;
+  }, [betaMilestones, betaLeaderboard]);
+
   return (
     <FeatureGate minSession={5}>
       <PageHeader
@@ -755,6 +909,186 @@ export default function TeamPage() {
         }
       />
       <main className="page-main">
+        {isBetaHomepage && (
+          <>
+            {/* Team Stories - same visual pattern as Home's row, full
+                community feed here (not deduped to a preview length). */}
+            {betaStories && betaStories.length > 0 && (
+              <div className="space-y-2">
+                <p className="beta-section-title">Team Stories</p>
+                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+                  {betaStories.map((s) => (
+                    <Link key={s.user_id} href="/stories" className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-center">
+                      <span
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full p-[2px]"
+                        style={{ background: "linear-gradient(135deg, var(--color-champagne-light), var(--color-champagne-dark))" }}
+                      >
+                        <span className="h-full w-full overflow-hidden rounded-full border-2 border-beta-bg bg-beta-card">
+                          {s.media_type === "photo" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={s.media_url} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <span className="flex h-full w-full items-center justify-center text-beta-text-muted">
+                              <Play className="h-4 w-4" aria-hidden fill="currentColor" />
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span className="line-clamp-1 w-full text-[10px] font-medium text-beta-text-muted">{s.name.split(" ")[0]}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Featured Member - one real, deterministic highlight. */}
+            {featuredMember && (
+              <div className="beta-card-elevated flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-champagne/15 text-champagne">
+                  <Trophy className="h-5 w-5" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="beta-section-title">Featured Member</p>
+                  <p className="text-sm font-bold text-beta-text">
+                    {featuredMember.name}
+                    {featuredMember.team && <span className="font-normal text-beta-text-muted"> · {featuredMember.team}</span>}
+                  </p>
+                  <p className="text-xs text-beta-text-muted">{featuredMember.detail}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Team Pulse - real, timestamped community activity (new
+                signups + badge earns), never a fabricated feed item. */}
+            {teamPulse.length > 0 && (
+              <div className="beta-card space-y-2">
+                <p className="beta-section-title flex items-center gap-1.5">
+                  <Megaphone className="h-4 w-4" aria-hidden />
+                  Team Pulse
+                </p>
+                <div className="space-y-1.5">
+                  {teamPulse.map((item) => (
+                    <div key={item.id} className="flex items-center gap-2.5 rounded-lg bg-beta-elevated px-2.5 py-2">
+                      <item.icon className="h-3.5 w-3.5 shrink-0 text-champagne" aria-hidden />
+                      <span className="min-w-0 flex-1 text-sm text-beta-text">{item.text}</span>
+                      <span className="shrink-0 text-xs text-beta-text-muted">{relativeDayLabel(item.at)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Weekly Challenge - the one active team_challenges row (if
+                any), with its own real mini-leaderboard. */}
+            {betaChallenge && (
+              <div className="beta-card space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="beta-section-title flex items-center gap-1.5">
+                    <Swords className="h-4 w-4" aria-hidden />
+                    Weekly Challenge
+                  </p>
+                  <span className="beta-pill">{PIPELINE_STAGES.find((s) => s.key === betaChallenge.stage_key)?.label ?? betaChallenge.stage_key}</span>
+                </div>
+                <p className="text-sm font-semibold text-beta-text">{betaChallenge.title}</p>
+                <p className="text-xs text-beta-text-muted">
+                  {formatDateLabel(betaChallenge.starts_on)} – {formatDateLabel(betaChallenge.ends_on)}
+                </p>
+                {betaChallengeLeaders && betaChallengeLeaders.length > 0 && (
+                  <div className="space-y-1">
+                    {betaChallengeLeaders.map((l, i) => (
+                      <div key={l.user_id} className="flex items-center justify-between text-sm">
+                        <span className="text-beta-text">
+                          {i + 1}. {personLabel(l)}
+                        </span>
+                        <span className="font-semibold text-champagne">{l.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <Link href="/leaderboard" className="text-xs font-medium text-champagne">
+                  View full challenge leaderboard →
+                </Link>
+              </div>
+            )}
+
+            {/* Leaderboard Preview - top Core Run streaks, link to the
+                full Leaderboard page for everything else it covers. */}
+            {betaLeaderboard && betaLeaderboard.some((l) => l.streak_days > 0) && (
+              <div className="beta-card space-y-2">
+                <p className="beta-section-title flex items-center gap-1.5">
+                  <Award className="h-4 w-4" aria-hidden />
+                  Leaderboard
+                </p>
+                <div className="space-y-1">
+                  {betaLeaderboard
+                    .filter((l) => l.streak_days > 0)
+                    .slice(0, 3)
+                    .map((l, i) => (
+                      <div key={l.user_id} className="flex items-center justify-between text-sm">
+                        <span className="text-beta-text">
+                          {i + 1}. {personLabel(l)}
+                        </span>
+                        <span className="flex items-center gap-1 font-semibold text-champagne">
+                          <Flame className="h-3.5 w-3.5" aria-hidden />
+                          {l.streak_days}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+                <Link href="/leaderboard" className="text-xs font-medium text-champagne">
+                  View full leaderboard →
+                </Link>
+              </div>
+            )}
+
+            {/* Recently active members - the existing Who's Active
+                widget (Realtime presence + last_active_at), unchanged. */}
+            <WhosActive />
+
+            {/* Upcoming Team Events - real calendar_events rows scoped
+                to the whole downline (scope: 'downline'), never personal
+                ones. Host name resolved against `profiles`, already
+                loaded team-wide for an admin. */}
+            {betaUpcomingEvents && betaUpcomingEvents.length > 0 && (
+              <div className="beta-card space-y-2">
+                <p className="beta-section-title flex items-center gap-1.5">
+                  <CalendarDays className="h-4 w-4" aria-hidden />
+                  Upcoming Team Events
+                </p>
+                <div className="space-y-1.5">
+                  {betaUpcomingEvents.map((e) => {
+                    const host = profiles.find((p) => p.id === e.creator_id);
+                    return (
+                      <div key={e.id} className="rounded-lg bg-beta-elevated px-2.5 py-2">
+                        <p className="text-sm font-medium text-beta-text">{e.title}</p>
+                        <p className="text-xs text-beta-text-muted">
+                          {new Date(e.event_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                          {host && ` · hosted by ${personLabel(host)}`}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Team Tools - every piece of secondary navigation and
+                admin functionality below (Members, Teams, My Tree,
+                Whole Team, Diagnostics, member drill-down) still lives
+                here verbatim, just tucked behind this toggle instead of
+                being the page's primary view. */}
+            <button
+              type="button"
+              onClick={() => setBetaTools((v) => !v)}
+              className="beta-card flex w-full items-center justify-between"
+            >
+              <span className="beta-section-title">Team Tools</span>
+              {betaTools ? <ChevronUp className="h-4 w-4 text-beta-text-muted" aria-hidden /> : <ChevronDown className="h-4 w-4 text-beta-text-muted" aria-hidden />}
+            </button>
+          </>
+        )}
+        {(!isBetaHomepage || betaTools) && (
+        <>
         {lastRemovedEmail && (
           <div className="card flex items-center justify-between gap-2 !border-amber/40">
             <p className="flex items-start gap-1 text-xs text-slate-300">
@@ -1708,6 +2042,8 @@ export default function TeamPage() {
               </>
             )}
           </>
+        )}
+        </>
         )}
       </main>
     </FeatureGate>

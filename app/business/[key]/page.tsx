@@ -19,13 +19,18 @@ import {
   PenLine,
   UserPlus,
   CalendarPlus,
+  ChevronDown,
+  ChevronUp,
+  ListChecks,
+  History,
+  Plus,
   type LucideIcon,
 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/components/AuthGate";
 import { supabase } from "@/lib/supabaseClient";
 import { getMonthStart, getMonthStartOffset, formatShortMonthLabel } from "@/lib/dates";
-import { BUSINESS_CATALOG } from "@/lib/constants";
+import { BUSINESS_CATALOG, ACTIVITY_LOG_KINDS, CANDIDATE_STEPS, type BusinessKey, type ActivityLogKind } from "@/lib/constants";
 import { BUSINESS_ICONS } from "@/components/beta/businessIcons";
 
 const AMWAY_LINKS: { href: string; label: string; detail: string; icon: LucideIcon }[] = [
@@ -62,26 +67,47 @@ function currency(n: number): string {
 // A small hand-rolled SVG bar chart (no new charting dependency) - two
 // bars per month (revenue/expenses), scaled to the largest value across
 // the whole trailing window so months are comparable to each other.
-function TrendChart({ months }: { months: MonthFinancial[] }) {
+// Interactive: tapping a month's bars selects it, and the caller shows
+// that month's exact figures above the chart instead of just the latest.
+function TrendChart({
+  months,
+  selected,
+  onSelect,
+}: {
+  months: MonthFinancial[];
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
   const max = Math.max(1, ...months.map((m) => Math.max(m.revenue, m.expenses)));
   const barW = 10;
   const gap = 6;
   const groupW = barW * 2 + 2;
   const chartH = 72;
-  const width = months.length * (groupW + gap);
+  const hitW = groupW + gap;
+  const width = months.length * hitW;
 
   return (
     <div className="space-y-1.5">
       <svg width="100%" viewBox={`0 0 ${width} ${chartH + 16}`} preserveAspectRatio="xMidYMax meet">
         {months.map((m, i) => {
-          const x = i * (groupW + gap);
+          const x = i * hitW;
           const revH = (m.revenue / max) * chartH;
           const expH = (m.expenses / max) * chartH;
+          const isSelected = i === selected;
           return (
-            <g key={m.month}>
-              <rect x={x} y={chartH - revH} width={barW} height={revH} rx={2} fill="var(--color-champagne)" />
-              <rect x={x + barW + 2} y={chartH - expH} width={barW} height={expH} rx={2} fill="rgb(248 113 113 / 0.55)" />
-              <text x={x + groupW / 2} y={chartH + 12} textAnchor="middle" fontSize="8" fill="rgb(163 177 198)">
+            <g key={m.month} onClick={() => onSelect(i)} className="cursor-pointer">
+              <rect x={x} y={0} width={hitW} height={chartH} fill={isSelected ? "rgb(255 255 255 / 0.06)" : "transparent"} rx={4} />
+              <rect x={x + (hitW - groupW) / 2} y={chartH - revH} width={barW} height={revH} rx={2} fill="var(--color-champagne)" opacity={isSelected ? 1 : 0.6} />
+              <rect
+                x={x + (hitW - groupW) / 2 + barW + 2}
+                y={chartH - expH}
+                width={barW}
+                height={expH}
+                rx={2}
+                fill="rgb(248 113 113 / 0.55)"
+                opacity={isSelected ? 1 : 0.6}
+              />
+              <text x={x + hitW / 2} y={chartH + 12} textAnchor="middle" fontSize="8" fill={isSelected ? "var(--color-champagne)" : "rgb(163 177 198)"}>
                 {formatShortMonthLabel(m.month)}
               </text>
             </g>
@@ -95,6 +121,7 @@ function TrendChart({ months }: { months: MonthFinancial[] }) {
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-red-400/60" /> Expenses
         </span>
+        <span className="ml-auto">Tap a month for details</span>
       </div>
     </div>
   );
@@ -142,14 +169,38 @@ function QuickAction({ icon: Icon, label, href }: { icon: LucideIcon; label: str
 // (user_financials, pipeline_periods, monthly_pv, candidates, goals).
 // Never fabricated: a section with no real data behind it (e.g. no
 // goals set yet) shows an honest empty state, not a placeholder number.
+type OldestCandidate = { id: string; name: string; connected_date: string; current_step: number };
+type RecentActivity = { id: string; kind: ActivityLogKind; created_at: string };
+
+function daysAgoLabel(dateStr: string): string {
+  const days = Math.max(0, Math.round((Date.now() - new Date(`${dateStr}T00:00:00`).getTime()) / 86400000));
+  if (days === 0) return "today";
+  if (days === 1) return "1 day ago";
+  return `${days} days ago`;
+}
+
+function relativeTimeLabel(isoStr: string): string {
+  const diffMs = Date.now() - new Date(isoStr).getTime();
+  const hours = Math.round(diffMs / 3600000);
+  if (hours < 1) return "just now";
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
+
 function AmwayDashboard() {
   const { user, ownerId } = useAuth();
   const [showFinancials, setShowFinancials] = useState(false);
+  const [financialsCollapsed, setFinancialsCollapsed] = useState(false);
   const [months, setMonths] = useState<MonthFinancial[] | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(MONTHS_BACK - 1);
   const [activeCandidateCount, setActiveCandidateCount] = useState<number | null>(null);
   const [pv, setPv] = useState<number | null>(null);
   const [period, setPeriod] = useState<{ yeses: number; qi1: number; launches: number } | null>(null);
   const [goalTargets, setGoalTargets] = useState<{ yeses: number | null; qi1s: number | null }>({ yeses: null, qi1s: null });
+  const [followUps, setFollowUps] = useState<OldestCandidate[] | null>(null);
+  const [recentActivity, setRecentActivity] = useState<RecentActivity[] | null>(null);
+  const [loggingActivity, setLoggingActivity] = useState<ActivityLogKind | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,6 +214,8 @@ function AmwayDashboard() {
         { data: pvRow },
         { data: periodRow },
         { data: goalRows },
+        { data: followUpRows },
+        { data: activityRows },
       ] = await Promise.all([
         supabase
           .from("user_financials")
@@ -186,6 +239,19 @@ function AmwayDashboard() {
           .eq("period_start", monthStart)
           .maybeSingle(),
         supabase.from("goals").select("metric,target").eq("user_id", user.id).eq("period", "monthly"),
+        // Oldest still-active candidates - same "needs a follow-up"
+        // stand-in as Home's Next Move (no follow-up-date column exists
+        // to query directly).
+        supabase
+          .from("candidates")
+          .select("id,name,connected_date,current_step")
+          .eq("user_id", ownerId)
+          .eq("launched", false)
+          .eq("filtered_out", false)
+          .gte("current_step", 1)
+          .order("connected_date", { ascending: true })
+          .limit(3),
+        supabase.from("activity_logs").select("id,kind,created_at").eq("user_id", ownerId).order("created_at", { ascending: false }).limit(5),
       ]);
 
       if (cancelled) return;
@@ -211,6 +277,9 @@ function AmwayDashboard() {
         yeses: goals.find((g) => g.metric === "yeses")?.target ?? null,
         qi1s: goals.find((g) => g.metric === "qi1s")?.target ?? null,
       });
+
+      setFollowUps((followUpRows as OldestCandidate[]) ?? []);
+      setRecentActivity((activityRows as RecentActivity[]) ?? []);
     }
 
     load();
@@ -219,49 +288,71 @@ function AmwayDashboard() {
     };
   }, [user.id, ownerId]);
 
-  const current = months?.[months.length - 1];
-  const net = current ? current.revenue - current.expenses : 0;
+  async function logActivity(kind: ActivityLogKind) {
+    setLoggingActivity(kind);
+    const { data, error } = await supabase.from("activity_logs").insert({ user_id: ownerId, kind }).select("id,kind,created_at").single();
+    setLoggingActivity(null);
+    if (!error && data) setRecentActivity((prev) => [data as RecentActivity, ...(prev ?? [])].slice(0, 5));
+  }
+
+  const selected = months?.[selectedMonth];
+  const net = selected ? selected.revenue - selected.expenses : 0;
   const hasAnyFinancials = (months ?? []).some((m) => m.revenue > 0 || m.expenses > 0);
   const hasAnyGoal = goalTargets.yeses !== null || goalTargets.qi1s !== null;
 
   return (
     <div className="space-y-4">
-      {/* Monthly Performance Overview */}
+      {/* Monthly Performance Overview - collapsible (whole card) and
+          separately privacy-toggled (figures only), so either state
+          persists independently of the other. */}
       <div className="beta-card-elevated space-y-3">
         <div className="flex items-center justify-between">
           <p className="beta-section-title flex items-center gap-1.5">
             <Wallet className="h-4 w-4" aria-hidden />
             Monthly Performance
           </p>
-          <button
-            className="btn-icon !h-7 !w-7"
-            onClick={() => setShowFinancials((v) => !v)}
-            aria-label={showFinancials ? "Hide figures" : "Show figures"}
-          >
-            {showFinancials ? <EyeOff className="h-3.5 w-3.5" aria-hidden /> : <Eye className="h-3.5 w-3.5" aria-hidden />}
-          </button>
+          <div className="flex items-center gap-1">
+            {!financialsCollapsed && (
+              <button
+                className="btn-icon !h-7 !w-7"
+                onClick={() => setShowFinancials((v) => !v)}
+                aria-label={showFinancials ? "Hide figures" : "Show figures"}
+              >
+                {showFinancials ? <EyeOff className="h-3.5 w-3.5" aria-hidden /> : <Eye className="h-3.5 w-3.5" aria-hidden />}
+              </button>
+            )}
+            <button
+              className="btn-icon !h-7 !w-7"
+              onClick={() => setFinancialsCollapsed((v) => !v)}
+              aria-label={financialsCollapsed ? "Expand monthly performance" : "Collapse monthly performance"}
+            >
+              {financialsCollapsed ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronUp className="h-3.5 w-3.5" aria-hidden />}
+            </button>
+          </div>
         </div>
-        {!showFinancials ? (
-          <p className="text-sm text-beta-text-muted">Figures hidden — only you can see them, even once shown.</p>
-        ) : !months ? (
-          <div className="h-24 animate-pulse rounded-lg bg-beta-elevated" />
-        ) : !hasAnyFinancials ? (
-          <p className="text-sm text-beta-text-muted">
-            No figures logged yet —{" "}
-            <Link href="/home" className="font-medium text-champagne">
-              log this month&apos;s from Home →
-            </Link>
-          </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-3">
-              <StatCell label="Revenue" value={currency(current?.revenue ?? 0)} />
-              <StatCell label="Expenses" value={currency(current?.expenses ?? 0)} />
-              <StatCell label="Net Profit" value={currency(net)} />
-            </div>
-            <TrendChart months={months} />
-          </>
-        )}
+        {!financialsCollapsed &&
+          (!showFinancials ? (
+            <p className="text-sm text-beta-text-muted">Figures hidden — only you can see them, even once shown.</p>
+          ) : !months ? (
+            <div className="h-24 animate-pulse rounded-lg bg-beta-elevated" />
+          ) : !hasAnyFinancials ? (
+            <p className="text-sm text-beta-text-muted">
+              No figures logged yet —{" "}
+              <Link href="/home" className="font-medium text-champagne">
+                log this month&apos;s from Home →
+              </Link>
+            </p>
+          ) : (
+            <>
+              <p className="text-xs text-beta-text-muted">{formatShortMonthLabel(selected?.month ?? getMonthStart())}</p>
+              <div className="grid grid-cols-3 gap-3">
+                <StatCell label="Revenue" value={currency(selected?.revenue ?? 0)} />
+                <StatCell label="Expenses" value={currency(selected?.expenses ?? 0)} />
+                <StatCell label="Net Profit" value={currency(net)} />
+              </div>
+              <TrendChart months={months} selected={selectedMonth} onSelect={setSelectedMonth} />
+            </>
+          ))}
       </div>
 
       {/* Business-specific KPIs - never gated behind the financial
@@ -295,6 +386,66 @@ function AmwayDashboard() {
         )}
       </div>
 
+      {/* Upcoming Follow-ups - hidden entirely when there's nothing
+          real to show, per "hide empty sections when no relevant
+          content exists." */}
+      {followUps && followUps.length > 0 && (
+        <div className="beta-card space-y-2.5">
+          <p className="beta-section-title flex items-center gap-1.5">
+            <ListChecks className="h-4 w-4" aria-hidden />
+            Upcoming Follow-ups
+          </p>
+          <div className="space-y-1.5">
+            {followUps.map((c) => (
+              <Link key={c.id} href="/pipeline" className="flex items-center gap-2.5 rounded-lg bg-beta-elevated px-2.5 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-beta-text">{c.name}</p>
+                  <p className="text-xs text-beta-text-muted">
+                    {CANDIDATE_STEPS[c.current_step]?.label ?? "In progress"} · connected {daysAgoLabel(c.connected_date)}
+                  </p>
+                </div>
+                <span className="beta-pill shrink-0">Follow up</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent Activity - real activity_logs rows, plus one-tap logging
+          for the same six kinds My Badges already tracks. Hidden when
+          nothing's ever been logged, same empty-section rule as above. */}
+      <div className="beta-card space-y-2.5">
+        <p className="beta-section-title flex items-center gap-1.5">
+          <History className="h-4 w-4" aria-hidden />
+          Recent Activity
+        </p>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+          {ACTIVITY_LOG_KINDS.map((k) => (
+            <button
+              key={k.key}
+              onClick={() => logActivity(k.key)}
+              disabled={loggingActivity === k.key}
+              className="beta-pill flex shrink-0 items-center gap-1 disabled:opacity-50"
+            >
+              <Plus className="h-3 w-3" aria-hidden />
+              {k.label}
+            </button>
+          ))}
+        </div>
+        {recentActivity && recentActivity.length > 0 ? (
+          <div className="space-y-1.5">
+            {recentActivity.map((a) => (
+              <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-beta-elevated px-2.5 py-2">
+                <span className="text-sm text-beta-text">{ACTIVITY_LOG_KINDS.find((k) => k.key === a.kind)?.label ?? a.kind}</span>
+                <span className="shrink-0 text-xs text-beta-text-muted">{relativeTimeLabel(a.created_at)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-beta-text-muted">Nothing logged yet — tap one above to get started.</p>
+        )}
+      </div>
+
       {/* Quick Actions */}
       <div className="grid grid-cols-3 gap-2.5">
         <QuickAction icon={PenLine} label="Log activity" href="/streak" />
@@ -309,12 +460,58 @@ function AmwayDashboard() {
           <Link key={link.href} href={link.href} className="beta-card flex items-center gap-3 !py-3 transition active:scale-[0.98]">
             <link.icon className="h-4 w-4 shrink-0 text-champagne" aria-hidden />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-beta-text">{link.label}</p>
-              <p className="truncate text-xs text-beta-text-muted">{link.detail}</p>
+              <p className="text-sm font-semibold text-beta-text">{link.label}</p>
+              <p className="text-xs text-beta-text-muted">{link.detail}</p>
             </div>
           </Link>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Only rendered when the account has 2+ businesses - lets them switch
+// without going back to /business. Reuses the same user_businesses
+// rows BusinessGrid manages; read-only here, no reordering.
+function BusinessSelector({ currentKey }: { currentKey: BusinessKey }) {
+  const { user } = useAuth();
+  const [keys, setKeys] = useState<BusinessKey[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("user_businesses")
+      .select("business_key")
+      .eq("user_id", user.id)
+      .order("display_order", { ascending: true })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setKeys(((data as { business_key: BusinessKey }[]) ?? []).map((r) => r.business_key));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id]);
+
+  if (!keys || keys.length < 2) return null;
+
+  return (
+    <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+      {keys.map((k) => {
+        const d = BUSINESS_CATALOG.find((b) => b.key === k);
+        if (!d) return null;
+        const active = k === currentKey;
+        return (
+          <Link
+            key={k}
+            href={`/business/${k}`}
+            className="beta-pill shrink-0"
+            style={active ? { background: "rgb(var(--champagne-rgb) / 0.18)", color: "var(--color-champagne)" } : undefined}
+          >
+            {d.label}
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -345,10 +542,11 @@ export default function BusinessDetailPage({ params }: { params: Promise<{ key: 
             {def.label}
           </span>
         }
-        subtitle={def.builtOut ? "Full access to everything you've always had." : "Private beta — this module is coming soon."}
+        subtitle={def.key === "amway" ? "Full access to everything you've always had." : "Private beta — this module is coming soon."}
       />
-      <main className="page-main">
-        {def.builtOut ? (
+      <main className="page-main space-y-3">
+        <BusinessSelector currentKey={def.key} />
+        {def.key === "amway" ? (
           <AmwayDashboard />
         ) : (
           <div className="space-y-2">
@@ -356,8 +554,8 @@ export default function BusinessDetailPage({ params }: { params: Promise<{ key: 
               <div key={section.label} className="beta-card flex items-center gap-3 !py-3 opacity-80">
                 <section.icon className="h-4 w-4 shrink-0 text-beta-text-muted" aria-hidden />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-beta-text">{section.label}</p>
-                  <p className="truncate text-xs text-beta-text-muted">{section.detail}</p>
+                  <p className="text-sm font-semibold text-beta-text">{section.label}</p>
+                  <p className="text-xs text-beta-text-muted">{section.detail}</p>
                 </div>
                 <span className="beta-pill shrink-0">Coming soon</span>
               </div>

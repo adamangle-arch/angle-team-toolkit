@@ -19,9 +19,9 @@ function BetaPageHeader({ title }: { title: React.ReactNode }) {
   return (
     <header className="app-header space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center gap-2">
           <CompassMark size={40} />
-          <span className="truncate text-[15px] font-semibold tracking-[0.04em] text-beta-text">
+          <span className="text-[15px] font-semibold tracking-[0.04em] text-beta-text">
             Angle Team
           </span>
         </div>
@@ -32,7 +32,7 @@ function BetaPageHeader({ title }: { title: React.ReactNode }) {
           <AccountMenu />
         </div>
       </div>
-      <h1 className="truncate text-2xl font-extrabold text-white">{title}</h1>
+      <h1 className="text-2xl font-extrabold text-white">{title}</h1>
     </header>
   );
 }

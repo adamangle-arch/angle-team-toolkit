@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Briefcase, Settings, Plus, X, Star, ChevronUp, ChevronDown } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
 import { supabase } from "@/lib/supabaseClient";
-import { BUSINESS_CATALOG, type BusinessKey } from "@/lib/constants";
+import { BUSINESS_CATALOG, type BusinessKey, type BusinessDefinition } from "@/lib/constants";
 import { BUSINESS_ICONS } from "@/components/beta/businessIcons";
+import { getMonthStart } from "@/lib/dates";
 
 type UserBusinessRow = {
   id: string;
@@ -113,6 +114,13 @@ export default function BusinessGrid({
         <Link href="/business" className="beta-card block text-center text-sm text-beta-text-muted">
           No businesses added yet — tap to add one.
         </Link>
+      ) : visible.length === 1 ? (
+        (() => {
+          const def = BUSINESS_CATALOG.find((b) => b.key === visible[0].business_key);
+          return def ? (
+            <SingleBusinessCard row={visible[0]} def={def} activeCandidateCount={activeCandidateCount} />
+          ) : null;
+        })()
       ) : (
         <div className="grid grid-cols-2 gap-3">
           {visible.map((row) => {
@@ -135,8 +143,8 @@ export default function BusinessGrid({
                   {row.is_primary && <Star className="h-3.5 w-3.5 shrink-0 text-champagne" fill="currentColor" aria-hidden />}
                 </div>
                 <div>
-                  <p className="truncate text-sm font-semibold text-beta-text">{def.label}</p>
-                  <p className="truncate text-[11px]" style={{ color: def.builtOut ? def.accent : undefined }}>
+                  <p className="text-sm font-semibold text-beta-text">{def.label}</p>
+                  <p className="text-[11px]" style={{ color: def.builtOut ? def.accent : undefined }}>
                     {def.key === "amway" && activeCandidateCount !== null
                       ? `${activeCandidateCount} active candidate${activeCandidateCount === 1 ? "" : "s"}`
                       : def.builtOut
@@ -178,6 +186,85 @@ export default function BusinessGrid({
           onChange={(next) => setRows(next)}
         />
       )}
+    </div>
+  );
+}
+
+// One business, full width - room for real numbers instead of the
+// cramped 2-col tile. Amway is the only business with any data model
+// behind it today, so it's the only one that gets real metrics here;
+// every other business stays an honest "Coming soon" even when it's
+// the account's only one, never borrowing Amway's candidates/PV/launches.
+function SingleBusinessCard({
+  row,
+  def,
+  activeCandidateCount,
+}: {
+  row: UserBusinessRow;
+  def: BusinessDefinition;
+  activeCandidateCount: number | null;
+}) {
+  const { ownerId } = useAuth();
+  const Icon = BUSINESS_ICONS[def.key];
+  const [pv, setPv] = useState<number | null>(null);
+  const [launches, setLaunches] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (def.key !== "amway") return;
+    const monthStart = getMonthStart();
+    let cancelled = false;
+    Promise.all([
+      supabase.from("monthly_pv").select("pv").eq("user_id", ownerId).eq("period_start", monthStart).maybeSingle(),
+      supabase
+        .from("pipeline_periods")
+        .select("launches")
+        .eq("user_id", ownerId)
+        .eq("period_type", "monthly")
+        .eq("period_start", monthStart)
+        .maybeSingle(),
+    ]).then(([{ data: pvRow }, { data: periodRow }]) => {
+      if (cancelled) return;
+      setPv((pvRow as { pv: number } | null)?.pv ?? 0);
+      setLaunches((periodRow as { launches: number } | null)?.launches ?? 0);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [def.key, ownerId]);
+
+  return (
+    <Link href={`/business/${def.key}`} className="beta-card-elevated flex flex-col gap-3 !p-4 transition active:scale-[0.98]">
+      <div className="flex items-center gap-3">
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+          style={{ background: `${def.accent}22`, color: def.accent }}
+        >
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-bold text-beta-text">{def.label}</p>
+          <p className="text-xs text-beta-text-muted">{def.key === "amway" ? "Open dashboard" : "Coming soon"}</p>
+        </div>
+        {row.is_primary && <Star className="h-4 w-4 shrink-0 text-champagne" fill="currentColor" aria-hidden />}
+      </div>
+      {def.key === "amway" ? (
+        <div className="grid grid-cols-3 gap-2.5">
+          <MiniStat label="Active candidates" value={activeCandidateCount === null ? "—" : String(activeCandidateCount)} />
+          <MiniStat label="PV this month" value={pv === null ? "—" : String(pv)} />
+          <MiniStat label="Launches" value={launches === null ? "—" : String(launches)} />
+        </div>
+      ) : (
+        <p className="text-sm text-beta-text-muted">This business&apos;s dashboard is coming soon — tap to see what&apos;s planned.</p>
+      )}
+    </Link>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-beta-elevated px-2 py-2.5 text-center">
+      <p className="text-[9px] uppercase tracking-wide text-beta-text-muted">{label}</p>
+      <p className="text-sm font-bold text-beta-text">{value}</p>
     </div>
   );
 }
@@ -240,7 +327,11 @@ function ManageBusinessesSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+      style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
+      onClick={onClose}
+    >
       <div
         className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-[20px] bg-beta-elevated p-4"
         onClick={(e) => e.stopPropagation()}
@@ -259,7 +350,7 @@ function ManageBusinessesSheet({
             return (
               <div key={row.id} className="flex items-center gap-2 rounded-lg bg-beta-card px-2.5 py-2">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: def.accent }} />
-                <span className="flex-1 truncate text-sm text-beta-text">{def.label}</span>
+                <span className="min-w-0 flex-1 text-sm text-beta-text">{def.label}</span>
                 <button
                   className="btn-icon !h-7 !w-7 text-xs"
                   onClick={() => move(i, -1)}
@@ -309,7 +400,7 @@ function ManageBusinessesSheet({
                 disabled={saving === b.key}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: b.accent }} aria-hidden />
-                <span className="truncate">{b.label}</span>
+                <span className="min-w-0 flex-1">{b.label}</span>
                 <Plus className="ml-auto h-3 w-3 shrink-0 text-beta-text-muted" aria-hidden />
               </button>
             );
