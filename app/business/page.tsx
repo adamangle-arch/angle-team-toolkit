@@ -43,16 +43,16 @@ export default function BusinessPage() {
         <BusinessGrid showManage />
 
         <div className="space-y-2">
-          <p className="section-title">Amway Quick Links</p>
+          <p className="beta-section-title">Amway Quick Links</p>
           <div className="space-y-1.5">
             {QUICK_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="card flex items-center gap-3 !py-3 transition active:scale-[0.98]"
+                className="beta-card flex items-center gap-3 !py-3 transition active:scale-[0.98]"
               >
-                <link.icon className="h-4 w-4 shrink-0 text-amber-light" aria-hidden />
-                <span className="text-sm font-medium text-white">{link.label}</span>
+                <link.icon className="h-4 w-4 shrink-0 text-champagne" aria-hidden />
+                <span className="text-sm font-medium text-beta-text">{link.label}</span>
               </Link>
             ))}
           </div>
